@@ -54,10 +54,10 @@ vec4 broodLayer(vec2 grid,float clock,float seed,vec2 lamp2){
     float phase=6.283*k+clock*(.58+.65*r);
     vec2 crawl=vec2(.22*sin(phase)+.075*cos(2.*phase+r),.23*cos(phase*.78+r*8.));
     vec2 q=sub-off-crawl-.15*vec2(k-.5,r-.5);
-    if(dot(q,q)>.40)continue;
+    if(dot(q,q)>.54)continue;
     float angle=6.283*r+.53*sin(phase);
     mat2 rot=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
-    q=rot*q/(.77+.38*k);
+    q=rot*q/(.94+.43*k);
     vec2 abdomen=(q-vec2(0,-.095))/vec2(.122,.171),head=(q-vec2(0,.091))/vec2(.094,.096);
     float body=min(length(abdomen),length(head));
     float leg=1.,gait=clock*(4.+k*2.)+k*52.;
@@ -82,13 +82,33 @@ vec4 broodLayer(vec2 grid,float clock,float seed,vec2 lamp2){
   }
   return winner;
 }
+// The lowest layer packs the rounded abdomens edge to edge. Each one has a
+// separate moving centre, shell highlight and thorax tucked under its neighbour.
+vec3 packedBrood(vec2 uv,float time,float seed,vec2 lamp2){
+  vec2 grid=uv*13.2,cell=floor(grid),p=fract(grid)-.5,body=vec2(0);
+  float first=8.,second=9.,key=0.;
+  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+    vec2 off=vec2(float(x),float(y)),id=cell+off;
+    float k=broodHash(id+seed),t=broodHash(id.yx+seed+3.)*6.283+time*(.39+.26*k);
+    vec2 q=p-off-.24*vec2(sin(t),cos(t*1.13+k));
+    float a=k*6.283;
+    vec2 shell=mat2(cos(a),sin(a),-sin(a),cos(a))*q;
+    float d=dot(shell*vec2(1.,.83),shell);
+    if(d<first){second=first;first=d;body=shell;key=k;}
+    else second=min(second,d);
+  }
+  float ridge=smoothstep(.003,.19,second-first);
+  float neck=smoothstep(.028,.10,abs(body.y-.21));
+  float highlight=exp(-12.*dot(body-.26*lamp2,body-.26*lamp2));
+  vec3 shell=mix(vec3(.040,.032,.045),vec3(.104,.059,.053),key);
+  return shell*(.47+.59*ridge)*(.67+.33*neck)+vec3(.076,.065,.084)*highlight*ridge;
+}
 vec3 livingBrood(vec3 local,vec3 face,float time,vec3 localLamp){
   vec3 n=normalize(face),axis=abs(n.y)<.88?vec3(0,1,0):vec3(1,0,0);
   vec3 x=normalize(cross(axis,n)),y=cross(n,x);
   vec2 uv=vec2(dot(local,x),dot(local,y)),lamp2=vec2(dot(localLamp,x),dot(localLamp,y));
   float seed=dot(floor(n*24.+.5),vec3(5.,13.,7.));
-  float band=.5+.5*sin(7.*uv.x+2.2*cos(6.*uv.y)+seed);
-  vec3 bed=mix(vec3(.010,.006,.012),vec3(.042,.021,.029),band);
+  vec3 bed=packedBrood(uv,time,seed,lamp2);
   vec4 under=broodLayer(uv*10.8+vec2(1.1,4.4),time*.80,seed+6.,lamp2);
   vec4 above=broodLayer(uv*4.75+vec2(.18,-2.77),time,seed,lamp2);
   bed=mix(bed,under.rgb*.78,under.a);

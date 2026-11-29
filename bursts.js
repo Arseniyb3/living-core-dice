@@ -1,5 +1,6 @@
 import {BufferGeometry,Color,DoubleSide,Float32BufferAttribute,Mesh,ShaderMaterial} from "../dice-so-nice/libs/three.module.min.js";
 import {PlateHeat} from "./contacts.js";
+import {addRunners} from "./spiderlings.js";
 import {DiceSFX} from "../dice-so-nice/api.js";
 
 const slots=4, off=-10000;
@@ -29,7 +30,6 @@ function burstGeometry(fairy){
     if(fairy){for(let i=0;i<64;i++)quad(s,0,i);}
     else{
       for(let i=0;i<9;i++)for(let k=0;k<10;k++)quad(s,1,i,k/10,(k+1)/10);
-      for(let i=0;i<4;i++)quad(s,2,i);
     }
   }
   const g=new BufferGeometry();
@@ -52,7 +52,7 @@ void main(){
   float ang=6.283185*(fract(actor.z*.61803+p*.18+rand(seed+actor.x)));
   vec2 dir=vec2(cos(ang),sin(ang)),side=vec2(-dir.y,dir.x);
   vec3 base=vec3(h.x,0.,h.y);
-  float t=clock-h.z,life=kind<.5?(3.25+1.35*p):kind<1.5?(.48+.58*q):(1.05+.74*p);
+  float t=clock-h.z,life=kind<.5?(3.25+1.35*p):(.48+.58*q);
   species=kind;variation=p;run=0.;tile=vec2(position.x,2.*position.y-1.);
   visibility=smoothstep(0.,.045,t)*(1.-smoothstep(life*.60,life,t));
   vec3 pt=vec3(0);
@@ -65,16 +65,18 @@ void main(){
     float fall=t*(.20+.18*p);
     float suspended=smoothstep(0.,.38,loft-fall);
     vec2 wind=vec2(.16,.09)*t+side*.14*(sin(1.9*t+k)-sin(k));
-    vec2 drift=dir*travel+wind*(1.-exp(-1.2*t));
+    float corkscrew=(1.-exp(-2.8*t))*suspended;
+    vec2 windcurl=vec2(cos(2.6*t+k),sin(2.6*t+k))*(.075+.09*q)*corkscrew;
+    vec2 drift=dir*travel+wind*(1.-exp(-1.2*t))+windcurl;
     float rise=.024+max(0.,loft-fall)+suspended*.056*sin(2.8*t+k);
     pt=vec3(drift.x,rise,drift.y);
     float glint=pow(max(0.,cos(k+(.9+2.1*q)*t*2.6)),13.);
     run=glint;
-    float size=(.026+.088*pow(rand(k+8.),2.))*(1.+1.15*glint);
+    float size=(.027+.079*pow(rand(k+8.),2.))*(1.+.42*glint);
     vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
     vec3 up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
     pt+=size*(tile.x*right+tile.y*up);
-  }else if(kind<1.5){
+  }else{
     float u=position.y;
     float strand=(.36+.84*q)*(1.-exp(-7.*t));
     float dist=(.20+1.30*p)*(1.-exp(-3.*t))+u*strand;
@@ -82,15 +84,6 @@ void main(){
     path+=side*position.x*(.011+.010*p)*sin(.12+2.90*u);
     float y=max(.022,.10+.52*(.4+p)*sin(3.14159*u)+(.45+.7*q)*t-2.1*t*t);
     pt=vec3(path.x,y,path.y);
-  }else{
-    float dt=max(0.,t-.045-.12*q);run=dt*(23.+9.*p)+k;
-    float dist=(1.7+.86*q)*dt+.10;
-    float swerve=.21*sin(dt*4.+k)-.21*sin(k);
-    vec2 where=dir*dist+side*swerve;
-    vec2 heading=normalize(dir*(1.7+.86*q)+side*.84*cos(dt*4.+k));
-    vec2 crossHeading=vec2(-heading.y,heading.x);
-    vec2 onFloor=where+(.12+.055*p)*(tile.x*crossHeading+tile.y*heading);
-    pt=vec3(onFloor.x,.025+.009*sin(run*2.),onFloor.y);
   }
   gl_Position=projectionMatrix*viewMatrix*vec4(base+pt*h.w,1.);
   #include <logdepthbuf_vertex>
@@ -99,36 +92,22 @@ const frag=`
 uniform float bloom,fade;varying vec2 tile;varying float visibility,species,variation,run;
 #include <common>
 #include <logdepthbuf_pars_fragment>
-float segment(vec2 p,vec2 a,vec2 b){vec2 d=b-a;return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.));}
 void main(){
   #include <logdepthbuf_fragment>
   vec3 col;float a;
   if(species<.5){
-    float r=length(tile),grain=exp(-23.*r*r),halo=exp(-4.5*r*r);
-    float angle=6.283*variation;
+    float r=length(tile),grain=exp(-22.*r*r),halo=exp(-6.0*r*r);
+    float angle=6.283*variation+.58*sin(2.*run+variation);
     vec2 star=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*tile;
-    float rays=exp(-30.*min(abs(star.x),abs(star.y)))*exp(-2.8*r);
-    a=visibility*(.29*halo+.84*grain+run*.96*rays)*(1.-smoothstep(.84,1.,r));
-    vec3 amber=mix(vec3(1.25,.48,.08),vec3(1.42,1.02,.40),variation);
-    col=mix(amber,vec3(2.9,2.54,1.60),clamp(grain+.84*run*rays,0.,1.));
-    if(bloom>.5)col*=1.26;
-  }else if(species<1.5){a=visibility*(1.-smoothstep(.29,1.,abs(tile.x)));col=vec3(.50,.54,.56);}
-  else{
-    vec2 p=tile;
-    float abdomen=length((p-vec2(0,-.21))/vec2(.26,.39));
-    float head=length((p-vec2(0,.19))/vec2(.19,.19));
-    float silhouette=min(abdomen,head)-1.;
-    float legs=2.;
-    for(int i=0;i<4;i++)for(int s=0;s<2;s++){
-      float j=float(i),signX=2.*float(s)-1.,phase=sin(run+3.14159*mod(j+float(s),2.));
-      vec2 hip=vec2(.11*signX,.17-.095*j);
-      vec2 knee=vec2((.44+.08*sin(j))*signX,.49-.32*j+.08*phase);
-      vec2 tip=vec2((.79+.09*cos(j))*signX,.72-.48*j+.16*phase);
-      legs=min(legs,min(segment(p,hip,knee),segment(p,knee,tip)));
-    }
-    a=max(1.-smoothstep(-.19,.18,silhouette),1.-smoothstep(.037,.10,legs))*visibility;
-    col=mix(vec3(.020,.012,.028),vec3(.22,.19,.24),.45*smoothstep(-.75,.05,silhouette)+.31*exp(-18.*dot(p-vec2(-.10,-.16),p-vec2(-.10,-.16))));
-  }
+    float tips=pow(.5+.5*cos(5.*atan(star.y,star.x+.00001)),3.);
+    float floret=(1.-smoothstep(.22,.38,r-.25*tips))*smoothstep(.63,.81,variation);
+    float rays=exp(-29.*min(abs(star.x),abs(star.y)))*exp(-3.4*r);
+    a=visibility*(.16*halo+.59*grain+.32*floret+run*.27*rays)*(1.-smoothstep(.82,1.,r));
+    vec3 dust=mix(vec3(.85,.52,.23),vec3(.41,.66,.48),smoothstep(.22,.55,variation));
+    dust=mix(dust,vec3(.65,.40,.70),smoothstep(.59,.85,variation));
+    col=mix(dust,dust*1.13+vec3(.095,.078,.046),grain*run);
+    if(bloom>.5)col*=.34;
+  }else{a=visibility*(1.-smoothstep(.29,1.,abs(tile.x)));col=vec3(.50,.54,.56);}
   if(species>.5 && bloom>.5)col=vec3(0.);
   if(a*fade<.006)discard;gl_FragColor=vec4(col,clamp(a*fade,0.,1.));
   #include <tonemapping_fragment>
@@ -150,6 +129,12 @@ class Bursts{
     this.time=time;
   }
 }
+function burstState(owner,dice3d,time){
+  let state=states.get(owner);
+  if(!state)states.set(owner,state=new Bursts());
+  state.update(owner,dice3d,time);
+  return state;
+}
 export function addBroodOrPollen(die,base,dice3d,fairy){
   let mat=materials.get(base);
   if(!mat){
@@ -158,8 +143,7 @@ export function addBroodOrPollen(die,base,dice3d,fairy){
     mat.emissive=new Color(fairy?0xf2bc45:0);
     mat.onBeforeRender=function(renderer,scene,camera,g,node){
       const owner=node.parent,t=dice3d.uniforms.time.value;
-      let state=states.get(owner);if(!state)states.set(owner,state=new Bursts());
-      state.update(owner,dice3d,t);
+      const state=burstState(owner,dice3d,t);
       if(fairy && owner.sim && state.last!==off && state.scheduled!==owner.sim){
         const effects=owner.specialEffects??=[];
         if(!effects.some(effect=>effect.specialEffect===SettlingPollen.id))
@@ -174,4 +158,5 @@ export function addBroodOrPollen(die,base,dice3d,fairy){
   }
   const fx=new Mesh(burstGeometry(fairy),mat);fx.name=fairy?"Pollen at landing":"Silk and spiderlings";
   fx.frustumCulled=false;fx.raycast=()=>{};fx.renderOrder=1;fx.layers.enable(1);die.add(fx);
+  if(!fairy)addRunners(fx,base,dice3d,t=>burstState(die,dice3d,t).hits);
 }

@@ -38,7 +38,6 @@ uniform vec4 planes[20];
 uniform int planeCount;
 #ifdef WATCHER
 uniform vec3 eyeCenter;
-uniform float veinHeat[20];
 const float eyeRadius = ${EYE_RADIUS};
 #endif
 #include <common>
@@ -228,8 +227,7 @@ vec4 phosphor(vec3 front,vec3 back,vec3 ray,vec3 n,out vec3 emission){
   return vec4(skin,opacity);
 }
 #else
-vec4 liquid(vec3 front, vec3 back, vec3 ray, out vec3 emission) {
-  emission = vec3(0.0);
+vec4 liquid(vec3 front, vec3 back, vec3 ray) {
   float head = above(front), tail = above(back);
   vec3 wallNormal = normalize(front);
   float grazing = pow(1.0 - max(0.0, dot(wallNormal, -ray)), 2.7);
@@ -252,18 +250,11 @@ vec4 liquid(vec3 front, vec3 back, vec3 ray, out vec3 emission) {
   vec2 drift = fieldAt(mid.xz).yz;
   vec2 p = mid.xz + drift + 0.10 * sn.xz;
   float cloud = noise(p*1.65 + 1.2*noise(p*2.2+mid.y*0.32))*0.78 + noise(4.8*p)*0.22;
-  float bend = 4.4*p.y + 1.75*sin(2.4*p.x + 2.0*cloud) + 4.2*cloud;
-  float filament = pow(0.5+0.5*cos(bend*2.1),8.0) * (0.35+0.65*cloud);
-  float rolloff = smoothstep(0.0, 0.38, depth);
-  float rim = exp(-24.0 * abs(${CAPSULE_RADIUS}-length(hit)));
-  // Only the surface/contact circle is a meniscus. The wet front wall has depth.
-  rim *= head > 0.0 ? 1.0 : exp(-10.0 * abs(head));
-    vec3 col = mix(vec3(0.028,0.045,0.11),vec3(0.055,0.29,0.25),cloud);
-    emission = vec3(0.10,0.46,0.38)*(0.12*filament*rolloff+0.82*rim);
-    float opacity = 0.075 + 0.47*(1.0-exp(-0.83*depth));
+  vec3 col = mix(vec3(.028,.045,.091),vec3(.055,.22,.205),cloud);
+  float opacity = .065+.41*(1.-exp(-.83*depth));
   col *= (0.64 + 0.36*density) * (head > 0.0 ? 1.0 : 0.52);
   float spec = pow(max(dot(reflect(-lamp,sn), -ray),0.0), 18.0);
-  col += emission + vec3(0.70,0.95,1.0) * spec * 0.65;
+  col += vec3(.70,.95,1.)*spec*.54;
   // Tiny trapped gas bubbles refract the pigment at several depths.
   for (int i = 0; i < 5; i++) {
     float k = float(i);
@@ -299,9 +290,8 @@ vec4 eyeSegment(vec3 a,vec3 b,vec3 direction,bool wet,out vec3 light){
   vec4 eye=eyeImage(a,b,direction,glow,t);
   light=glow;
   if(!wet)return eye;
-  vec3 waterLight;
-  vec4 water=liquid(a,eye.a>0.?a+direction*max(t,0.):b,direction,waterLight);
-  light=waterLight+glow*(1.-water.a);
+  vec4 water=liquid(a,eye.a>0.?a+direction*max(t,0.):b,direction);
+  light=glow*(1.-water.a);
   return over(water,eye);
 }
 // A round inner capsule gives a curved second interface after the planar resin face.
@@ -424,45 +414,13 @@ void main() {
   #endif
   core=over(core,background);
 
-  vec3 atlas = texture2D(faceAtlas,atlasUV).rgb;
-  float edge = smoothstep(0.12,0.80,atlas.g - atlas.r);
-  float fresnel = pow(1.0 - max(0.0,dot(n,-ray)), 3.0);
-  vec3 ref = reflect(ray,n);
-  float softbox = smoothstep(0.87,0.99,dot(ref,normalize(vec3(-0.4,0.63,-0.67))));
-  float strip = exp(-19.0 * abs(dot(ref,normalize(vec3(0.7,0.2,0.6))) - 0.35));
-  float shine = 0.26*softbox + 0.13*strip + 0.28*fresnel;
-  float lit = clamp(0.5 + 0.5*dot(n,lamp),0.0,1.0);
   #ifdef WATCHER
-    vec3 tint = vec3(0.055,0.032,0.055);
-    vec3 bevel = mix(vec3(0.13,0.045,0.018),vec3(0.90,0.56,0.22),lit*lit);
-    vec3 gilding = vec3(1.0,0.83,0.52);
-  float faceReflection=fresnelAt(dot(facet,-ray),1.52);
-  vec3 shell=tint+vec3(.64,.77,.86)*shine;
-  vec4 color=over(vec4(shell,.052+.75*faceReflection+.31*shine),core);
-  vec3 stone=point*dieBasis;
-  vec2 grain=vec2(stone.x+0.49*stone.z,stone.y-0.76*stone.z);
-  // Concentrate inclusions along the shoulders. The central window stays clear.
-  float seamA=100.0,seamB=100.0,heatA=0.0,heatB=0.0;
-  for(int i=0;i<20;i++){
-    if(i>=planeCount)break;
-    float gap=planes[i].w-dot(stone*0.88,planes[i].xyz);
-    if(gap<seamA){seamB=seamA;heatB=heatA;seamA=gap;heatA=veinHeat[i];}
-    else if(gap<seamB){seamB=gap;heatB=veinHeat[i];}
-  }
-  float shoulder=1.0-smoothstep(0.03,0.40,seamB-seamA);
-    float v=sin(6.8*grain.x+2.8*grain.y+6.5*noise(2.6*grain)+1.3*noise(8.0*grain));
-    float split=1.0-smoothstep(0.018,0.068+min(0.23,fwidth(v)),abs(v));
-    color=over(vec4(mix(vec3(0.24,0.069,0.015),vec3(1.0,0.62,0.21),lit),split*(0.18+0.65*shoulder)),color);
-    color=over(vec4(vec3(0.25,0.070,0.024),0.18*shoulder*noise(grain*6.0)),color);
-    float charge=max(heatA,heatB*shoulder*.84);
-    float vein=split*(.48+.52*shoulder);
-    float halo=exp(-4.8*abs(v))*(.18+.28*shoulder);
-    vec3 gold=mix(vec3(.94,.21,.014),vec3(1.70,.86,.20),charge);
-    vec3 veinLight=gold*charge*(1.32*vein+halo);
-    emission+=veinLight;
-    color.rgb+=veinLight;
-    color.a=max(color.a,charge*min(1.,vein+halo));
-    color=over(vec4(bevel,edge*(.24+.34*faceReflection)),color);
+    vec3 gilding=vec3(1.0,.83,.52);
+    float reflection=fresnelAt(dot(facet,-ray),1.52);
+    vec3 reflected=reflect(ray,n);
+    float window=smoothstep(.91,.998,dot(reflected,normalize(vec3(-.40,.63,-.67))));
+    vec3 resin=mix(vec3(.048,.063,.075),vec3(.76,.84,.90),window);
+    vec4 color=over(vec4(resin,.032+.57*reflection+.13*window),core);
   #else
     #ifdef OSSUARY
       vec3 gilding=vec3(.40,.036,.065);
@@ -477,5 +435,12 @@ void main() {
   gl_FragColor = vec4(color.rgb, color.a * fade);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+  #ifdef WATCHER
+    if(bloomPass<.5){
+      float dither=(hash(gl_FragCoord.xy)-.5)/255.;
+      gl_FragColor.rgb+=dither;
+      gl_FragColor.a=clamp(gl_FragColor.a+dither*fade,0.,1.);
+    }
+  #endif
 }
 `;

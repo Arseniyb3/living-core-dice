@@ -4,8 +4,10 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 import argparse
 parser=argparse.ArgumentParser(description='Render numeral maps using local Google Fonts TTF files.')
-parser.add_argument('--fonts', required=True, type=Path, help='Directory containing cinzel.ttf, fraunces.ttf, alegreya.ttf (italic), and grenze.ttf')
-fonts=parser.parse_args().fonts
+parser.add_argument('--fonts', required=True, type=Path, help='Directory containing cinzel.ttf, fraunces.ttf, alegreya-upright.ttf, and grenze.ttf')
+parser.add_argument("--kind", choices=["eye","liquid","armor","spider","fairy","skull"], help="Regenerate just one set")
+args=parser.parse_args()
+fonts=args.fonts
 module=Path(__file__).resolve().parents[1]
 out=module/"marks"
 up=3
@@ -41,13 +43,13 @@ def chisel(value):
 def letterform(kind,value):
     if kind=="armor":return chisel(value)
     family,axes={"eye":("cinzel",[610]),"liquid":("fraunces",[68,530,80,1]),
-                 "spider":("grenze",[430]),"fairy":("alegreya",[620]),"skull":("grenze",[685])}[kind]
+                 "spider":("grenze",[430]),"fairy":("alegreya-upright",[685]),"skull":("grenze",[685])}[kind]
     font=ImageFont.truetype(str(fonts/(family+".ttf")),180*up)
     font.set_variation_by_axes(axes)
     im=Image.new("L",(580*up,290*up))
     ImageDraw.Draw(im).text((12*up,0),value,font=font,fill=255)
     shape=im.crop(im.getbbox())
-    if kind not in {"fairy","liquid","spider"}:return shape
+    if kind not in {"liquid","spider"}:return shape
     # Grow the ornament from an inked serif, so it shares a stroke at game resolution.
     scale=shape.height/100
     pad=round(20*scale)
@@ -61,10 +63,7 @@ def letterform(kind,value):
     xx=band[2]-1
     yy=next((y for y in range(top) if shape.getpixel((xx,y))>32),top//2)
     anchor=(pad+xx,pad+yy)
-    if kind=="fairy":
-        pen.polygon([at(-2,2),at(0,-3),at(4,-7),at(12,-11),at(10,-4),at(7,0)],fill=255)
-        pen.polygon([at(0,2),at(4,1),at(11,2),at(15,6),at(8,6),at(4,5)],fill=255)
-    elif kind=="liquid":
+    if kind=="liquid":
         pen.line([at(-2,1),at(2,0),at(6,-1),at(9,-4)],fill=255,width=max(1,round(2.7*scale)))
         pen.ellipse([at(6,-9),at(12,-3)],fill=255)
     else:
@@ -99,6 +98,7 @@ def place(kind,layout,value):
     return Image.merge("RGBA",(Image.new("L",ink.size,255),depth,ink,edge))
 
 for kind in ["eye","liquid","armor","spider","fairy","skull"]:
+    if args.kind and kind!=args.kind:continue
     directory=out if kind=="eye" else out/kind
     directory.mkdir(parents=True,exist_ok=True)
     for layout,labels in [

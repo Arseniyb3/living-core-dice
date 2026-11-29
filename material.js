@@ -3,13 +3,11 @@ import {
 } from "../dice-so-nice/libs/three.module.min.js";
 import { Reservoir } from "./motion.js";
 import { vertex, fragment } from "./shaders.js";
-import { hullFor, PlateHeat } from "./contacts.js";
 import { bindBackdrop } from "./backdrop.js";
 
 const cavities = new WeakMap();
 const materials = new WeakMap();
 const motions = new WeakMap();
-const impacts = new WeakMap();
 const pos = new Vector3(), rot = new Quaternion(), scale = new Vector3();
 
 function cavity(geometry, shape) {
@@ -45,9 +43,7 @@ function cavity(geometry, shape) {
   for (let i=0;i<vertices.count;i++) {
     span = Math.max(span, a.fromBufferAttribute(vertices,i).length()/radius);
   }
-  const normals = hullFor(shape).normals;
-  const contacts = main.map(f => normals.findIndex(n => n.dot(f.normal) > .999));
-  const data = {radius, span:span*1.03, planes, contacts, count:main.length};
+  const data = {radius, span:span*1.03, planes, count:main.length};
   cavities.set(geometry,data);
   return data;
 }
@@ -65,7 +61,7 @@ export function applyCoreMaterial(mesh, kind, dice3d, anatomy = null) {
       uniforms: {
         faceAtlas: {value: base.map}, coreRadius: {value: 1}, fade: {value: 1}, skullMap: {value: anatomy},
         fluidField: {value: null}, waterLevel: {value: 0}, gridSpan: {value: 1},
-        eyeCenter: {value: new Vector3()}, veinHeat: {value:new Float32Array(20)},
+        eyeCenter: {value: new Vector3()},
         hasBoard:{value:0},boardMap:{value:null},boardRegion:{value:new Vector4()},
         worldDie:{value:new Vector4()},worldToClip:{value:new Matrix4()},
         interiorRotation: {value: new Vector4(0,0,0,1)}, swirlPhase: {value:0},
@@ -97,12 +93,6 @@ export function applyCoreMaterial(mesh, kind, dice3d, anatomy = null) {
       u.gridSpan.value = state.span;
       u.eyeCenter.value.copy(state.eye);
       const q = state.pearls?.rotor ?? state.eyeTurn;
-      if (kind === "eye") {
-        let heat = impacts.get(die);
-        if (!heat) impacts.set(die, heat = new PlateHeat());
-        if (die.sim || die.userData?.persistent) heat.update(die, dice3d, dice3d.uniforms.time.value);
-        for (let i=0; i<chamber.count; i++) u.veinHeat.value[i] = heat.heat[chamber.contacts[i]] ?? 0;
-      }
       u.interiorRotation.value.set(q.x,q.y,q.z,q.w);
       u.swirlPhase.value = state.pearls?.phase ?? 0;
       // DSN shares a face atlas/material between equal dice, even in one draw list.
