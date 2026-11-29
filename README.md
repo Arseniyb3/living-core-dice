@@ -26,11 +26,7 @@ Tested with Foundry VTT 14.363 and Dice So Nice 6.2.9. Set names are available i
 
 Have an idea for another set or spotted a bug? [Open an issue](https://github.com/Arseniyb3/living-core-dice/issues).
 
-## Models and materials
-
-The bark and petal shaders follow the grain of each branch and the veins of each flower. The wolf spider's leg markings follow its joints as it walks. Its long guard hairs are modeled individually. The smaller spiders use color, height and normal maps baked from the same sculpt. A d20 uses 21,872 triangles per color pass for Court of Pollen and 26,424 for Silkbound Cocoon, including the instanced brood and effects.
-
-[Flowering d20 in Blender](https://github.com/Arseniyb3/living-core-dice/releases/download/v1.12.0/grove.blend) · [Wolf spider in Blender](https://github.com/Arseniyb3/living-core-dice/releases/download/v1.12.0/wolf.blend) · [Spider close-up](https://github.com/Arseniyb3/living-core-dice/releases/download/v1.12.0/patrol.webp)
+## Credits
 
 Cinderplate's numbers are drawn as individual cuts. The other sets use letterforms from [Cinzel](https://github.com/google/fonts/tree/main/ofl/cinzel), [Fraunces](https://github.com/google/fonts/tree/main/ofl/fraunces), [Alegreya](https://github.com/google/fonts/tree/main/ofl/alegreya) and [Grenze](https://github.com/google/fonts/tree/main/ofl/grenze).
 
