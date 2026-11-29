@@ -5,6 +5,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from common import *
 import botanical_nodes
+import leg_nodes
 
 def material(name,rough):
     m=bpy.data.materials.new(name);m.use_nodes=True;t=m.node_tree
@@ -84,13 +85,20 @@ def wolf():
     obj=next(o for o in bpy.context.scene.objects if o.type=='MESH');obj.data.materials.clear()
     for name,k,rough in [('Dorsal setae',0,.91),('Banded legs and palps',2,.79),('Cornea and fangs',4,.26),('Guard hairs',5,.97)]:
         m,t,bs=material(name,rough);c=vertex_color(t)
-        if k in (0,2):
-            file='wolf-velvet.jpg' if k==0 else 'leg-setae.jpg'
-            c=mix(t,c,texture(t,ROOT/'assets/brood'/file),.78)
+        if k==0:c=mix(t,c,texture(t,ROOT/'assets/brood/wolf-velvet.jpg'),.78)
+        if k==2:c=leg_nodes.coat(t,bs,c,mix)
         obj.data.materials.append(bind(m,t,bs,c))
+        if k==2:botanical_nodes.arrange(t)
     rig=obj.data.attributes['Gait']
+    uv=obj.data.uv_layers.active.data
     for f in obj.data.polygons:
         k=round(rig.data[f.vertices[0]].color[0]);f.material_index=0 if k<2 else 1 if k==2 else 2 if k==4 else 3
+        if k==2 and len(f.vertices)==4:
+            # Continue the last UV interval through one full turn.
+            turns=[uv[i].uv.y for i in f.loop_indices]
+            if max(turns)-min(turns)>.5:
+                for i in f.loop_indices:
+                    if uv[i].uv.y<.5:uv[i].uv.y+=1
     return obj
 args=sys.argv[sys.argv.index('--')+1:]
 obj=grove(*args[2:]) if args[0]=='grove' else wolf()

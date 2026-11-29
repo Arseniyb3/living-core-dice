@@ -11,9 +11,9 @@
 | Двор пыльцы · Court of Pollen | Корни раздваиваются, обвивают друг друга и вновь срастаются. На развилках растёт перистый мох. Каркас полый, листья держатся у рёбер, а сквозь отверстия между цветами видна игровая карта. У лесных анемон медовое основание, светлые жилки и розовая кромка. На золотистой сердцевине видна тёмная цифра. При броске лепестки пружинят, а после отскока оседает пыльца. |
 | Костяной реликварий · Bone Reliquary | Анатомический череп с приоткрытой челюстью отлит в прозрачной смоле. Вишнёвые слои проходят сквозь отливку и по-разному окрашивают кость в зависимости от глубины. На гранях вырезаны бордовые цифры. |
 
-![Двор пыльцы и Шёлковый кокон в Dice So Nice](https://github.com/Arseniyb3/living-core-dice/releases/download/v1.11.0/garden-and-brood.jpg)
+![Двор пыльцы и Шёлковый кокон в Dice So Nice](https://github.com/Arseniyb3/living-core-dice/releases/download/v1.12.0/garden-and-brood.jpg)
 
-[Паук на каркасе](https://github.com/Arseniyb3/living-core-dice/releases/download/v1.11.0/patrol.webp) · [Бросок двух наборов](https://github.com/Arseniyb3/living-core-dice/releases/download/v1.11.0/throw.webp) · [Ветви и цветущий d20 в Blender](https://github.com/Arseniyb3/living-core-dice/releases/download/v1.11.0/grove.blend) · [Паук-волк в Blender](https://github.com/Arseniyb3/living-core-dice/releases/download/v1.11.0/wolf.blend)
+[Паук на каркасе](https://github.com/Arseniyb3/living-core-dice/releases/download/v1.12.0/patrol.webp) · [Бросок двух наборов](https://github.com/Arseniyb3/living-core-dice/releases/download/v1.12.0/throw.webp) · [Ветви и цветущий d20 в Blender](https://github.com/Arseniyb3/living-core-dice/releases/download/v1.12.0/grove.blend) · [Паук-волк в Blender](https://github.com/Arseniyb3/living-core-dice/releases/download/v1.12.0/wolf.blend)
 
 В Dice So Nice 6.2.9 один цветовой проход для d20 занимает 21 872 треугольников у Двора пыльцы и 26 424 у Кокона. Счётчик включает экземпляры выводка и геометрию эффектов. Рельеф мелких паучков запечён с модели крупного в карты цвета, высоты и нормалей.
 
@@ -36,3 +36,5 @@ https://github.com/Arseniyb3/living-core-dice/releases/latest/download/module.js
 Анатомическая форма реликвария основана на КТ-моделях BoneHub. [Источники, авторы и лицензия CC BY 4.0](assets/skull/CREDITS.md)
 
 У Двора пыльцы цвет и рельеф коры и лепестков вычисляются в шейдере. Продольные бороздки следуют направлению ветви, а жилки расходятся от основания каждого лепестка. Материалы можно посмотреть в [исходном шейдере](woodland-material.js) и в сцене Blender из релиза.
+
+У паука-волка тёмные кольца и тонкий подшёрсток следуют вдоль каждой лапы. Рисунок вычисляется в координатах лапы, длинные щетинки смоделированы отдельно. Окрас брюшка и побеги мха нарисованы [генератором шерсти](tools/sculpt/coat.py) и [генератором мха](tools/sculpt/botanical.py).

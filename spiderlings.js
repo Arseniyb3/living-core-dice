@@ -11,7 +11,7 @@ const surfaceMaterials=new WeakMap(),runnerMaterials=new WeakMap(),patrolMateria
 
 export function wolfCoat(){
   const loader=new TextureLoader();
-  coatMap??=Promise.all(["wolf-velvet.jpg","sculpt-albedo.png","sculpt-relief.png","leg-setae.jpg"].map(async(file,i)=>{
+  coatMap??=Promise.all(["wolf-velvet.jpg","sculpt-albedo.png","sculpt-relief.png"].map(async(file,i)=>{
     const t=await loader.loadAsync(new URL("./assets/brood/"+file,import.meta.url).href);
     if(i!==2)t.colorSpace=SRGBColorSpace;
     t.anisotropy=4;return t;
@@ -94,6 +94,7 @@ attribute vec4 joint;
 #ifdef PATROL
 attribute vec3 tint;
 varying vec3 pigment;
+varying vec3 legFrame;
 #endif
 #ifndef PATROL
 attribute vec3 anchor,surface;
@@ -124,6 +125,7 @@ void main(){
   opacity=1.;ambient=1.;kind=joint.x;body=position;furUV=uv;
   #ifdef PATROL
     pigment=tint;
+    legFrame=vec3(cos(6.283185*uv.y),sin(6.283185*uv.y),joint.w);
   #endif
   #if defined(PATROL)
     base=patrolBase;n=patrolUp;x=patrolRight;z=patrolForward;
@@ -186,7 +188,8 @@ const fragment=`
 uniform float fade,bloom;
 varying float ambient;
 #ifdef PATROL
-uniform sampler2D wolfFur,legFur;varying vec3 pigment;
+uniform sampler2D wolfFur;
+varying vec3 pigment,legFrame;
 #else
 uniform sampler2D broodTint,broodNormal;
 #endif
@@ -197,6 +200,43 @@ varying vec3 across,sky,ahead;
 varying float kind,coat,opacity;
 #include <common>
 #include <logdepthbuf_pars_fragment>
+#ifdef PATROL
+// The axial coordinate follows the bent limb. Interpolate the circumference
+// as a direction so that hairs cross the closing edge of each tube.
+float darkRing(float along,float center,float width,float footprint){
+  return 1.-smoothstep(width*.25,width+footprint,abs(along-center));
+}
+vec3 legCoat(float along,vec3 frame,vec3 base){
+  float angle=atan(frame.y,frame.x),phase=frame.z*.79;
+  float axialPixel=min(fwidth(along),.055);
+  float aroundPixel=length(fwidth(frame.xy));
+  float shaft=along+.010*sin(3.*angle+phase)+.006*sin(angle+19.*along);
+  float collar=max(darkRing(shaft,.075,.037,axialPixel),darkRing(shaft,.273,.026,axialPixel));
+  collar=max(collar,darkRing(shaft,.514,.042,axialPixel));
+  collar=max(collar,darkRing(shaft,.738,.028,axialPixel));
+  float nap=2.*angle+.84*sin(15.*along+phase);
+  float ribbonContrast=1.-smoothstep(1.6,4.8,6.*aroundPixel+26.*fwidth(along));
+  float ribbons=.5+.5*ribbonContrast*cos(3.*nap+.95*sin(26.*along+phase));
+  float broad=.5+.5*cos(nap);
+  float warm=clamp(.56*broad+.44*ribbons,0.,1.);
+  vec3 down=mix(vec3(.044,.024,.015),vec3(.49,.36,.29),warm*warm);
+  float silver=max(darkRing(shaft,.243,.019,axialPixel),darkRing(shaft,.548,.025,axialPixel));
+  silver=max(silver,darkRing(shaft,.776,.020,axialPixel));
+  down=mix(down,vec3(.53,.43,.36),silver*.72);
+  down=mix(down,vec3(.019,.009,.006),max(collar,.65*smoothstep(.89,1.,along)));
+  float fleck=sin(112.*along+2.4*sin(5.*angle+phase)+1.5*sin(33.*along-3.*angle));
+  float fleckContrast=1.-smoothstep(1.4,4.,112.*fwidth(along)+5.*aroundPixel);
+  down*=vec3(1.02,.98,.94)*(1.+.25*fleck*fleckContrast);
+
+  // Fine tapered strokes merge into soft underfur at tabletop resolution.
+  float sweep=11.*angle+27.*along+2.3*sin(3.*angle+16.*along+phase)+phase;
+  float strand=pow(.5+.5*cos(sweep),4.);
+  float tips=.55+.45*sin(5.*angle-68.*along+phase);
+  float visible=1.-smoothstep(1.6,4.8,11.*aroundPixel+27.*fwidth(along));
+  float pile=mix(.12,strand*tips,visible)*(.82-.55*collar);
+  return mix(base*.52,mix(down,vec3(.65,.51,.40),pile),.88);
+}
+#endif
 void main(){
   #include <logdepthbuf_fragment>
   if(opacity*fade<.008)discard;
@@ -204,12 +244,9 @@ void main(){
   float alpha=fade*opacity;
   vec3 albedo;float roughness,occlusion=1.,reflectance;
   #ifdef PATROL
-    vec3 velvet=texture2D(wolfFur,furUV).rgb;
-    albedo=kind<1.5?mix(pigment,velvet,.77):pigment;
-    if(kind>1.5&&kind<2.5){
-      vec3 hair=texture2D(legFur,vec2(furUV.x,.5+.46*cos(6.283*furUV.y))).rgb;
-      albedo=mix(pigment*.52,hair,.82);
-    }
+    albedo=pigment;
+    if(kind<1.5)albedo=mix(pigment,texture2D(wolfFur,furUV).rgb,.77);
+    if(kind>1.5&&kind<2.5)albedo=legCoat(furUV.x,legFrame,pigment);
     bool eye=kind>3.5&&kind<4.5,guardHair=kind>4.5;
     roughness=eye?.21:guardHair?.98:kind<1.5?.92:.81;
     reflectance=eye?.36:guardHair?.004:.018;
@@ -242,7 +279,7 @@ function appearance(base,cache,role,dice3d){
     uniforms:{clock:{value:0},seed:{value:0},hits:{value:null},fade:{value:1},bloom:{value:0},
       patrolBase:{value:null},patrolUp:{value:null},patrolForward:{value:null},patrolRight:{value:null},
       patrolSize:{value:1},patrolPhase:{value:0},contacts:{value:null},wolfFur:{value:null},broodTint:{value:null},broodNormal:{value:null},
-      shadowAt:{value:null},shadowRight:{value:null},shadowForward:{value:null},shadowSize:{value:1},legFur:{value:null}}});
+      shadowAt:{value:null},shadowRight:{value:null},shadowForward:{value:null},shadowSize:{value:1}}});
   mat.emissive=new Color(0);mat.userData.system=base.userData.system;
   mat.onBeforeRender=function(renderer,scene,camera,g,node){
     const die=node.parent.parent,time=dice3d.uniforms.time.value,u=this.uniforms;
@@ -267,7 +304,7 @@ export function addCrawlers(shell,frame,base,dice3d,coat,wolf){
   const skin=appearance(base,surfaceMaterials,"colony",dice3d);
   const outer=new Mesh(placeColony(frame,base.map),skin),brood=new Mesh(placeColony(frame,base.map,true),skin);
   const hunter=new Mesh(wolf,appearance(base,patrolMaterials,"patrol",dice3d));
-  hunter.material.uniforms.wolfFur.value=coat[0];hunter.material.uniforms.legFur.value=coat[3];
+  hunter.material.uniforms.wolfFur.value=coat[0];
   skin.uniforms.broodTint.value=coat[1];skin.uniforms.broodNormal.value=coat[2];
   outer.name="Spiders beneath the silk";brood.name="Living chitin";hunter.name="Wandering wolf spider";
   hunter.userData.sample=surfacePatrol(frame,shell.parent.id);
