@@ -56,10 +56,13 @@ def grove(model,atlas):
             t.links.new(c,bump.inputs['Height']);t.links.new(bump.outputs['Normal'],bs.inputs['Normal'])
             bs.inputs['Subsurface Weight'].default_value=.057
         if kind==2:
-            ink=channel(t,texture(t,Path(atlas),True),2);c=mix(t,(.78,.47,.15),(.033,.012,.005),ink)
-        if kind==6:c=mix(t,c,(.034,.016,.007),.58)
+            ink=channel(t,texture(t,Path(atlas),True),2)
+            # The radial grid winds inward. Print on the outward side only.
+            mask=t.nodes.new('ShaderNodeMath');mask.operation='MULTIPLY'
+            t.links.new(ink,mask.inputs[0]);t.links.new(t.nodes.new('ShaderNodeNewGeometry').outputs['Backfacing'],mask.inputs[1])
+            c=mix(t,(.78,.47,.15),(.033,.012,.005),mask.outputs[0])
         return bind(m,t,bs,c)
-    parts=[(0,'Stems and pollen'),(2,'Golden receptacle with numerals'),(3,'Blush anemone silk'),(4,'Young leaves'),(6,'Buried root ball')]
+    parts=[(0,'Stems and pollen'),(2,'Golden receptacle with numerals'),(3,'Blush anemone silk'),(4,'Young leaves')]
     for k,name in parts:obj.data.materials.append(part(k,name))
     slots={k:i for i,(k,_) in enumerate(parts)}
     for poly in obj.data.polygons:poly.material_index=slots[int(rows[poly.vertices[0]][6])]

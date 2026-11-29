@@ -35,10 +35,10 @@ export function growWoodland(frame,{vertex,tube,index},atlas,sculpts) {
       previous=line;
     }
   }
-  function woodlandLeaf(base,tip,n,width,seed,deep=false){
+  function woodlandLeaf(base,tip,n,width,seed){
     const dir=tip.clone().sub(base),across=dir.clone().cross(n).normalize();
     const length=dir.length();
-    surface(deep?3:4,deep?2:4,(t,v)=>{
+    surface(4,4,(t,v)=>{
       const k=2*v-1,belly=Math.sin(Math.PI*t),w=width*belly**.76*(.91+.14*t);
       return between(base,tip,t).addScaledVector(across,k*w+.10*length*belly*Math.sin(seed))
         .addScaledVector(n,length*(.15*belly+.045*t*t)+w*(.42*(1-Math.abs(k))-.17*k*k+.24*k*Math.sin(seed+2*t)));
@@ -46,7 +46,7 @@ export function growWoodland(frame,{vertex,tube,index},atlas,sculpts) {
   }
   function numberedBlossom(site,face,R,seed,stem){
     const {axis:x,side:y,center}=site,n=face.n;
-    const size=(site.small?.475:.85)*R,hub=center.clone().addScaledVector(n,(site.small?.052:.025)*R);
+    const size=(site.small?.45:.77)*R,hub=center.clone().addScaledVector(n,(site.small?.052:.025)*R);
     const core=R*(site.small?.155:.238);
     const local=(a,r,h)=>hub.clone().addScaledVector(x,r*Math.cos(a)).addScaledVector(y,r*Math.sin(a)).addScaledVector(n,h);
     const calyx=hub.clone().addScaledVector(n,-.105*size);
@@ -70,7 +70,7 @@ export function growWoodland(frame,{vertex,tube,index},atlas,sculpts) {
       const hinge=n.clone().cross(dir).normalize();
       const start=core*.55,pivot=local(angle,start,(-.057+.024*upper)*size);
       const extent=Math.min(size*(1.16+.10*noise(j+seed)),margin(dir)*.94);
-      const length=Math.max(.43*size,extent-start),half=length*(.49+.075*noise(seed+j+5));
+      const length=Math.max(.43*size,extent-start),half=length*(.46+.075*noise(seed+j+5));
       const curl=noise(j+seed+1.9),shade=.94+.065*noise(seed+2*j);
       surface(6,5,(t,w)=>{
         const k=2*w-1,belly=Math.sin(Math.PI*t);
@@ -87,7 +87,7 @@ export function growWoodland(frame,{vertex,tube,index},atlas,sculpts) {
     surface(3,18,(t,w)=>local(tau*w,core*t*(1+.027*t*Math.sin(5*tau*w+seed)),(.035+.073*(1-t*t))*size),
       ()=>[.49,.23,.047],(t,w)=>{
         const a=tau*w,ink=t*site.inkRadius/.81;
-        return {seedhead:true,face,u:t*Math.cos(a),v:t*Math.sin(a),markPoint:site.inkCenter.clone()
+        return {seedhead:true,face,axis:n,u:t*Math.cos(a),v:t*Math.sin(a),markPoint:site.inkCenter.clone()
           .addScaledVector(x,ink*Math.cos(a)).addScaledVector(y,ink*Math.sin(a))};
       });
     surface(1,18,(t,w)=>local(tau*w,core*(.86+.14*t),(-.051+.093*t)*size),()=>[.39,.20,.047]);
@@ -118,37 +118,18 @@ export function growWoodland(frame,{vertex,tube,index},atlas,sculpts) {
     for(const i of sculpt.index.array)index.push(offset+i);
   }
   const planting=plantSites(frame,atlas);
-  // A buried root ball sits well behind the overlapping leaves. Its rounded
-  // silhouette is independent of the die's faces.
-  const heart=Math.min(...frame.faces.map(f=>f.d))*.68;
-  surface(9,17,(t,w)=>{
-    const lon=tau*w,lat=Math.PI*t;
-    const radius=heart*(1+.067*Math.sin(4*lon+2*lat)*Math.sin(lat)**2+.043*Math.sin(6*lat));
-    return new Vector3(Math.cos(lon)*Math.sin(lat),Math.cos(lat),Math.sin(lon)*Math.sin(lat)).multiplyScalar(radius);
-  },()=>[.042,.022,.011],(t,w)=>({sculpt:6,u:t,v:w}));
   for(const {f,R,pockets,marks,seed} of planting){
     for(const [j,{p}] of pockets.entries()){
       const n=f.n,foot=p.clone().addScaledVector(n,-.065*R);
       const inward=f.center.clone().sub(foot);
       inward.addScaledVector(n,-inward.dot(n)).normalize();
       const lateral=inward.clone().cross(n);
-      // Each pair sprouts behind the bloom, with its tips emerging between
-      // the corolla and a fork in the wooden frame.
-      const rear=between(f.center,p,.22).addScaledVector(n,-.40*R);
-      const rim=between(p,f.corners[(j+1)%pockets.length],.36).addScaledVector(n,-.14*R);
-      woodlandLeaf(rear,rim,n,.34*R,seed+j+3.5,true);
-      const fold=between(p,f.corners[(j+pockets.length-1)%pockets.length],.44).addScaledVector(n,-.21*R);
-      woodlandLeaf(between(rear,p,.34),fold,n,.21*R,seed+j-1.6,true);
-      const lip=between(f.corners[j],f.corners[(j+1)%pockets.length],.48+.14*noise(seed+j+2));
-      const leafBase=f.center.clone().addScaledVector(lateral,-.11*R).addScaledVector(n,-.45*R);
-      const leafTip=between(f.center,lip,1.02).addScaledVector(n,-.12*R);
-      woodlandLeaf(leafBase,leafTip,n,.39*R,seed+j+7.8,true);
-      const sprig=foot.clone().addScaledVector(inward,.64*R).addScaledVector(n,-.155*R);
-      for(const sign of [-1,1]){
-        const tip=foot.clone().addScaledVector(lateral,sign*(.21+.11*noise(seed+j))*R).addScaledVector(inward,-.11*R)
-          .addScaledVector(n,(sign===1?.12:.035)*R);
-        woodlandLeaf(sprig,tip,n,R*(sign===1?.16:.12),seed+j*2+sign);
-      }
+      // Short leaves hug the rim. The space between the opposite faces is air.
+      const sign=noise(seed+j)>.5?1:-1;
+      const sprig=between(foot,f.corners[j],.46).addScaledVector(n,-.035*R);
+      const tip=foot.clone().addScaledVector(lateral,sign*.27*R).addScaledVector(inward,.21*R)
+        .addScaledVector(n,.075*R);
+      woodlandLeaf(sprig,tip,n,R*(.088+.027*noise(j+seed+1)),seed+j*2+sign);
     }
     for(const [j,mark] of marks.entries()){
       const pocket=pockets[j%Math.max(1,pockets.length)];

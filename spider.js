@@ -76,7 +76,7 @@ function relief(source,shape,fairy,atlas,sculpts){
     pos.push(p.x,p.y,p.z);uv.push(m?.x??0,m?.y??0);tints.push(color[0],color[1],color[2]);
     return pos.length/3-1;
   }
-  function tube(points,radius,color,sides=5,flex=null){
+  function tube(points,radius,color,sides=5,flex=null,silkPhase=null){
     const start=pos.length/3;
     let side;
     for(let j=0;j<points.length;j++){
@@ -88,7 +88,8 @@ function relief(source,shape,fairy,atlas,sculpts){
       const r=typeof radius==="number"?radius:radius(t);
       for(let k=0;k<sides;k++){
         const a=k*tau/sides;
-        vertex(p.clone().addScaledVector(side,Math.cos(a)*r).addScaledVector(up,Math.sin(a)*r),color);
+        const weave=silkPhase===null?null:{u:t,v:k/sides,panel:-1-silkPhase};
+        vertex(p.clone().addScaledVector(side,Math.cos(a)*r).addScaledVector(up,Math.sin(a)*r),color,weave);
         if(j){const h=start+(j-1)*sides+k,l=start+(j-1)*sides+(k+1)%sides;index.push(h,l,h+sides,l,l+sides,h+sides);}
       }
     }
@@ -105,31 +106,45 @@ function relief(source,shape,fairy,atlas,sculpts){
     }
   }
   if(!fairy){
-    // Bundles wind around the convex hull in differently inclined planes. Short
-    // loose bridges between adjacent lashings give the cage a second silhouette.
-    for(let i=0;i<17;i++){
+    // Spans rest close to the bed at their anchors and bridge the hollows
+    // between them. A sister fibre occasionally splits out of a binding.
+    for(let i=0;i<20;i++){
       const axis=new Vector3(Math.sin(i*2.39),.25+1.7*sineRandom(9+i),Math.cos(i*2.39)).normalize();
       const u=v().crossVectors(axis,new Vector3(0,0,1)).normalize(),w=v().crossVectors(axis,u);
-      const offset=(sineRandom(i+14)-.5)*1.32,count=i<4?2:1;
+      const offset=(sineRandom(i+14)-.5)*1.32,count=i%4===0?2:1;
+      const phase=tau*sineRandom(i+31),spans=2+i%4,slack=sineRandom(i+41);
+      const width=.0020+.0023*sineRandom(i+71);
+      const warm=sineRandom(i+61),tint=.22+.23*sineRandom(i+91);
       for(let strand=0;strand<count;strand++){
         const curve=points(42,t=>{
-          const a=t*tau+.1*i,p=u.clone().multiplyScalar(Math.cos(a)).addScaledVector(w,Math.sin(a))
-            .addScaledVector(axis,offset+.13*Math.sin(2*a+i)+.035*Math.sin(7*a+i)+strand*.018);
+          const a=t*tau+.1*i,drift=.035*Math.sin(3*a+phase)+.018*Math.sin(7*a-phase);
+          const fork=strand*(.006+.047*(.5+.5*Math.sin(2*a+phase))**2);
+          const p=u.clone().multiplyScalar(Math.cos(a)).addScaledVector(w,Math.sin(a))
+            .addScaledVector(axis,offset+(.06+.12*slack)*Math.sin(2*a+i)+drift+fork);
           const hit=frame.project(p),bed=broodSurface(hit.p,hit.face);
-          return bed.lerp(hit.p,.48+.25*Math.sin(.5*a+i)**2).addScaledVector(hit.face.n,.030+.009*strand+.021*Math.pow(.5+.5*Math.cos(3*a+i),7.));
+          const span=.5-.5*Math.cos(spans*a+phase);
+          return bed.lerp(hit.p,.31+(.27+.28*slack)*span).addScaledVector(p.normalize(),.022+span*(.012+.021*slack)+strand*.004);
         });
-        const e=.29+.48*sineRandom(i+strand*37);
-        tube(curve,strand===1?.0023:.0034,[e*.57,e*.59,e*.63],3,t=>(.18+.18*sineRandom(i))*Math.sin(Math.PI*(3+i%4)*t)**2);
+        const taper=t=>width*(strand?.56:1)*(.82+.24*Math.cos(t*tau*spans+phase)+.08*Math.sin(3*t*tau-phase));
+        const flex=t=>(.13+.31*slack)*(.5-.5*Math.cos(spans*(t*tau+.1*i)+phase));
+        tube(curve,taper,[tint*(.87+.18*warm),tint*.97,tint*(1.08-.18*warm)],3,flex,phase/tau);
       }
     }
+    // The same physical corner belongs to several faces. Give its tuft to
+    // one face so five separate triangular sheets cannot pile up on a d20 tip.
+    const cornerFaces=hullDefinitions[shape].faces,owners=new Map();
+    cornerFaces.forEach((corners,i)=>corners.forEach((id,j)=>{
+      const score=sineRandom(i*13+j*5+.3);
+      if(score>(owners.get(id)?.score??.46))owners.set(id,{face:i,score});
+    }));
     for(const [i,f] of frame.faces.entries()){
       // A triangular sheet spans each pocket between rim anchors. Silk bunches
       // into many fine strands near the attachment and parts towards the centre.
       for(const [corner,anchor] of f.corners.entries()){
         const next=f.corners[(corner+1)%f.corners.length],prev=f.corners[(corner+f.corners.length-1)%f.corners.length];
         const seed=sineRandom(i*13+corner*5+.3);
-        if(seed<.29)continue;
-        const left=mix(anchor,prev,.19+.23*seed),right=mix(anchor,next,.31+.25*sineRandom(i+corner));
+        if(owners.get(cornerFaces[i][corner])?.face!==i)continue;
+        const left=mix(anchor,prev,.18+.16*seed),right=mix(anchor,next,.19+.17*sineRandom(i+corner));
         const gather=broodSurface(mix(anchor,f.center,.10),f).addScaledVector(f.n,.028);
         let previous=[];
         for(let row=0;row<=5;row++){
@@ -197,7 +212,7 @@ attribute vec3 tint;
 attribute vec3 grain;
 attribute vec3 pivot;
 attribute vec4 hinge;
-varying vec3 branch,woodAxis;
+varying vec3 branch,bloomFacing;
 #endif
 varying vec2 mark;varying vec3 local,p,N,V,shade,face,localLamp;
 #if !defined(RELIEF) && !defined(FAIRY)
@@ -237,7 +252,7 @@ void main(){
   #ifdef RELIEF
     shade=tint;
     #ifdef FAIRY
-      branch=grain;woodAxis=hinge.xyz;
+      branch=grain;bloomFacing=mat3(modelMatrix)*hinge.xyz;
     #endif
   #else
     shade=vec3(0.);
@@ -256,7 +271,7 @@ float strand(float coord,float width){
 }
 #endif
 #if defined(RELIEF) && defined(FAIRY)
-varying vec3 branch,woodAxis;
+varying vec3 branch,bloomFacing;
 #endif
 varying vec2 mark;varying vec3 local,p,N,V,shade,face,localLamp;
 #include <common>
@@ -283,9 +298,7 @@ void main(){
  vec3 col,glow=vec3(0);
  #ifdef RELIEF
    #ifdef FAIRY
-     if(branch.z>5.5){
-       col=shade*(.39+.58*light)*(.59+.43*grain3(local*28.));
-     }else if(branch.z>4.5){
+     if(branch.z>4.5){
        vec4 shoot=texture2D(mossSpray,branch.xy);
        if(shoot.a<.39) discard;
        float lightThrough=.66+.32*abs(dot(n,l))+.14*branch.y;
@@ -315,7 +328,7 @@ void main(){
        vec3 velvet=mix(vec3(.68,.369,.100),vec3(.96,.684,.327),.44+.24*seeds+.18*(1.-rad));
        velvet*=.82+.18*light-.15*smoothstep(.75,1.,rad);
        vec4 glyph=texture2D(atlas,mark);
-       float ink=smoothstep(.025,.58,glyph.b);
+       float ink=smoothstep(.025,.58,glyph.b)*step(0.,dot(bloomFacing,v));
        col=mix(velvet,vec3(.035,.012,.005),ink);
      }else if(branch.z>.5){
        vec2 grainUV=branch.xy*vec2(.82,.76);
@@ -350,11 +363,15 @@ void main(){
    #else
      if(texture2D(atlas,mark).r>.32)discard;
      col=shade*(.38+.44*light)+vec3(.085,.074,.064)*(spec+.22*rim);
-     if(veil.z>.5){
+     if(veil.z<-.5){
+       float run=veil.x*6.2831853,phase=-1.-veil.z;
+       float sheen=.5+.5*cos(run*5.+.7*sin(run*3.)+phase*6.283);
+       col=shade*(.40+.43*light)*(.88+.12*sheen)+vec3(.13,.14,.15)*spec*(.28+.72*sheen);
+     }else if(veil.z>.5){
        float t=veil.x,w=veil.y/max(t,.012),s=veil.z*17.;
        float run=w*(7.+5.*fract(s))+.58*sin(7.*t+w*5.+s)+.36*sin(w*18.+s)*t;
        float warp=strand(run,.079)+.38*strand(1.89*run+.61*sin(8.*t+s),.067);
-       float tie=strand(t*(5.+fract(s*.7)*4.)+w*.85+.57*sin(w*6.+s),.052);
+       float tie=strand(t*(3.+fract(s*.7)*3.)+w*.85+.57*sin(w*6.+s),.042);
        float nap=(.7+.3*sin(run*2.+s))*(1.-smoothstep(.70,1.,t));
        float coverage=max(warp*.92,tie*(.31+.53*nap))+.21*(1.-smoothstep(.05,.49,t));
        if(coverage<.40+.24*t*t+.10*sin(12.*t+w*9.+s))discard;
