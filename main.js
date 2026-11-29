@@ -5,6 +5,7 @@ import { applySculpture } from "./spider.js";
 import { skullVolume } from "./anatomy.js";
 import { SettlingPollen } from "./bursts.js";
 import { woodlandMaps } from "./woodland.js";
+import { sculpture } from "./sculpt.js";
 import { wolfCoat } from "./spiderlings.js";
 
 const shapes = [4, 6, 8, 10, 12, 20, 100];
@@ -62,7 +63,13 @@ Hooks.once("diceSoNiceReady", dice3d => {
     return pending.then(async mesh => {
       if (mesh?.material?.map && mesh.material.userData.system === appearance.system) {
         if(kind==="armor")applyArmor(mesh,dice3d);
-        else if(kind==="spider" || kind==="fairy")applySculpture(mesh,kind,dice3d,kind==="fairy"?await woodlandMaps():[await wolfCoat()]);
+        else if(kind==="fairy"){
+          const [maps,wood,moss]=await Promise.all([woodlandMaps(),sculpture(mesh.shape),sculpture(mesh.shape+"-moss")]);
+          applySculpture(mesh,kind,dice3d,maps,[wood,moss]);
+        }else if(kind==="spider"){
+          const [coat,wolf]=await Promise.all([wolfCoat(),sculpture("wolf")]);
+          applySculpture(mesh,kind,dice3d,[coat],[wolf]);
+        }
         else applyCoreMaterial(mesh, kind, dice3d, kind === "skull" ? await skullVolume() : null);
       }
       return mesh;

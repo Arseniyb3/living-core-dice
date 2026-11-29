@@ -135,7 +135,7 @@ function burstState(owner,dice3d,time){
   state.update(owner,dice3d,time);
   return state;
 }
-export function addBroodOrPollen(die,base,dice3d,fairy){
+export function addBroodOrPollen(die,base,dice3d,fairy,maps){
   let mat=materials.get(base);
   if(!mat){
     mat=new ShaderMaterial({vertexShader:vert,fragmentShader:frag,side:DoubleSide,forceSinglePass:true,
@@ -158,5 +158,5 @@ export function addBroodOrPollen(die,base,dice3d,fairy){
   }
   const fx=new Mesh(burstGeometry(fairy),mat);fx.name=fairy?"Pollen at landing":"Silk and spiderlings";
   fx.frustumCulled=false;fx.raycast=()=>{};fx.renderOrder=1;fx.layers.enable(1);die.add(fx);
-  if(!fairy)addRunners(fx,base,dice3d,t=>burstState(die,dice3d,t).hits);
+  if(!fairy)addRunners(fx,base,dice3d,t=>burstState(die,dice3d,t).hits,maps);
 }

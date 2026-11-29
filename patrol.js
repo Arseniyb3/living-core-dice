@@ -1,8 +1,10 @@
 import {CatmullRomCurve3,Vector3} from "../dice-so-nice/libs/three.module.min.js";
+import {broodSurface} from "./cocoon.js";
 
 const V=()=>new Vector3();
 export function footPosition(row,side){
-  return new Vector3(side*(.66+.080*Math.sin(row)),.023,.68-.428*row);
+  const feet=[[.53,.88],[.81,.44],[.84,-.19],[.62,-.81]];
+  return new Vector3(side*feet[row][0],.018,feet[row][1]);
 }
 
 // A closed walk on the dual graph crosses shared edges on every die, including
@@ -57,7 +59,8 @@ export function surfacePatrol(frame,seed){
     last=time;
     const travel=speed*(time+.31*Math.sin(time*1.37+seed)+.14*Math.sin(time*2.13));
     const distance=start+travel,hit=sample(distance);
-    const lead=sample(distance+.15*size).p,trail=sample(distance-.15*size).p;
+    const ahead=sample(distance+.15*size),behind=sample(distance-.15*size);
+    const lead=broodSurface(ahead.p,ahead.face),trail=broodSurface(behind.p,behind.face);
     forward.subVectors(lead,trail).normalize();
     // A body spans two supporting faces while the individual feet find their
     // own planes. Blend those supports continuously across sharp d4 edges.
@@ -65,14 +68,14 @@ export function surfacePatrol(frame,seed){
     for(const f of frame.faces)up.addScaledVector(f.n,Math.exp((f.n.dot(hit.p)-f.d)/(.23*size)));
     up.normalize();
     right.crossVectors(up,forward).normalize();forward.crossVectors(right,up).normalize();
-    base.copy(hit.p).addScaledVector(up,.044);
+    base.copy(broodSurface(hit.p,hit.face)).addScaledVector(up,.042);
     pose.face=hit.face;pose.phase=travel/size*21.;
     for(const [i,toe] of toes.entries()){
       const gait=pose.phase+Math.PI*((i%4+(i>=4?1:0))%2);
       point.copy(base).addScaledVector(right,size*toe.x)
         .addScaledVector(forward,size*(toe.z+.102*Math.cos(gait)));
       const ground=frame.project(point);
-      const step=ground.p.addScaledVector(ground.face.n,.030).sub(point).divideScalar(size);
+      const step=broodSurface(ground.p,ground.face).addScaledVector(ground.face.n,.029).sub(point).divideScalar(size);
       contacts[i].set(step.dot(right),step.dot(up),step.dot(forward));
     }
     return pose;
