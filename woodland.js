@@ -1,4 +1,4 @@
-import {RepeatWrapping,SRGBColorSpace,TextureLoader,Vector3} from "../dice-so-nice/libs/three.module.min.js";
+import {SRGBColorSpace,TextureLoader,Vector3} from "../dice-so-nice/libs/three.module.min.js";
 
 import {plantSites} from "./roots.js";
 
@@ -6,20 +6,15 @@ const tau=2*Math.PI, V=()=>new Vector3(), between=(a,b,t)=>a.clone().lerp(b,t);
 const sample=(n,fn)=>Array.from({length:n+1},(_,i)=>fn(i/n));
 const noise=i=>{const x=Math.sin(72.19*i+3.6)*21936.127;return x-Math.floor(x);};
 const olive=[.082,.20,.043];
-let maps;
-export function woodlandMaps(){
-  if(!maps){
-    const loader=new TextureLoader();
-    const files=["oak/Diffuse.jpg","oak/nor_gl.jpg","oak/relief.jpg","anemone/petal.png","anemone/tepal-pigments.jpg","anemone/moss-cushion.png","anemone/cambium.jpg"];
-    maps=Promise.all(files.map(async (file,i)=>{
-      const texture=await loader.loadAsync(new URL("./assets/"+file,import.meta.url).href);
-      if(i<3||i===6)texture.wrapS=texture.wrapT=RepeatWrapping;
-      texture.anisotropy=4;
-      if(i===0||i>=4)texture.colorSpace=SRGBColorSpace;
-      return texture;
-    })).catch(error=>{maps=null;throw error;});
-  }
-  return maps;
+let pendingMoss;
+export function woodlandMoss(){
+  const url=new URL("./assets/anemone/moss-cushion.png",import.meta.url);
+  pendingMoss??=new TextureLoader().loadAsync(url.href).then(texture=>{
+    texture.colorSpace=SRGBColorSpace;
+    texture.anisotropy=4;
+    return texture;
+  }).catch(error=>{pendingMoss=null;throw error;});
+  return pendingMoss;
 }
 
 export function growWoodland(frame,{vertex,tube,index},atlas,sculpts) {
@@ -80,7 +75,7 @@ export function growWoodland(frame,{vertex,tube,index},atlas,sculpts) {
         const lift=length*((.114+.075*upper)*belly+.088*t*t+(.14+.038*curl)*k*k*belly
           +.042*Math.sin(7*k+2.4*angle)*t**3+.060*k*t*t*(curl-.35));
         return pivot.clone().addScaledVector(dir,forward).addScaledVector(hinge,cross).addScaledVector(n,lift);
-      },()=>[shade,upper,Math.floor(noise(seed+3.51*j)*3)],(t,w)=>({u:t,v:2*w-1,hinge,pivot,weight:t*t*(.92+.075*curl)}));
+      },()=>[shade,upper,noise(seed+3.51*j)],(t,w)=>({u:t,v:2*w-1,hinge,pivot,weight:t*t*(.92+.075*curl)}));
     }
     // Reproject the original DSN numeral into the little receptacle. Its glyph
     // and reading direction still follow the native die (including d4 and 00).

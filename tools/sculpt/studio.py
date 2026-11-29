@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from common import *
+import botanical_nodes
 
 def material(name,rough):
     m=bpy.data.materials.new(name);m.use_nodes=True;t=m.node_tree
@@ -41,27 +42,26 @@ def grove(model,atlas):
             colors.append(tuple(a+(z-a)*.54*blush for a,z in zip(rgb,(.72,.32,.28))))
         else:colors.append((r,g,b))
     point_attribute(obj.data,'Pigment',[(*c,1.) for c in colors],'FLOAT_COLOR')
+    point_attribute(obj.data,'Tepal seed',[p[5] if p[6]==3 else 0. for p in rows],'FLOAT')
     uv=obj.data.uv_layers.new(name='Petal and native numeral')
     for loop in obj.data.loops:
         row=rows[loop.vertex_index];kind,t,k,u,v=row[6:]
         if kind==2:coords=(u,v if shape['flipY'] else 1-v)
-        elif kind==3:coords=(t,(2-row[5]+.016+.968*(.5+.5*k))/3)
         else:coords=(t,.5+.5*k)
         uv.data[loop.index].uv=coords
     def part(kind,name):
         m,t,bs=material(name,.89);c=vertex_color(t)
         if kind==3:
-            c=texture(t,ROOT/'assets/anemone/tepal-pigments.jpg')
-            bump=t.nodes.new('ShaderNodeBump');bump.inputs['Strength'].default_value=.19;bump.inputs['Distance'].default_value=.002
-            t.links.new(c,bump.inputs['Height']);t.links.new(bump.outputs['Normal'],bs.inputs['Normal'])
-            bs.inputs['Subsurface Weight'].default_value=.057
+            c=botanical_nodes.petals(t,bs,mix)
         if kind==2:
             ink=channel(t,texture(t,Path(atlas),True),2)
             # The radial grid winds inward. Print on the outward side only.
             mask=t.nodes.new('ShaderNodeMath');mask.operation='MULTIPLY'
             t.links.new(ink,mask.inputs[0]);t.links.new(t.nodes.new('ShaderNodeNewGeometry').outputs['Backfacing'],mask.inputs[1])
             c=mix(t,(.78,.47,.15),(.033,.012,.005),mask.outputs[0])
-        return bind(m,t,bs,c)
+        bind(m,t,bs,c)
+        if kind==3:botanical_nodes.arrange(t)
+        return m
     parts=[(0,'Stems and pollen'),(2,'Golden receptacle with numerals'),(3,'Blush anemone silk'),(4,'Young leaves')]
     for k,name in parts:obj.data.materials.append(part(k,name))
     slots={k:i for i,(k,_) in enumerate(parts)}
@@ -72,11 +72,8 @@ def grove(model,atlas):
         if row[6]==3:bend.data[i].co+=bend.data[i].co.normalized()*(.035*row[7]**2)
     for branch in [o for o in bpy.context.scene.objects if 'living heartwood' in o.name]:
         m,t,bs=material(branch.name+' | damp cambium',.83);growth=vertex_color(t,'Growth')
-        moss=channel(t,growth,0);oak=texture(t,ROOT/'assets/oak/Diffuse.jpg')
-        wood=mix(t,oak,texture(t,ROOT/'assets/anemone/cambium.jpg'),.64)
-        n=t.nodes.new('ShaderNodeNormalMap');n.inputs['Strength'].default_value=.53
-        t.links.new(texture(t,ROOT/'assets/oak/nor_gl.jpg',True),n.inputs['Color']);t.links.new(n.outputs['Normal'],bs.inputs['Normal'])
-        bind(m,t,bs,mix(t,wood,vertex_color(t),moss));branch.data.materials[0]=m
+        c=botanical_nodes.bark(t,bs,growth,channel(t,growth,0),mix,channel)
+        bind(m,t,bs,c);botanical_nodes.arrange(t);branch.data.materials[0]=m
     for cushion in [o for o in bpy.context.scene.objects if 'moss shoots' in o.name]:
         m,t,bs=material(cushion.name+' | feather moss',.96)
         green=texture(t,ROOT/'assets/anemone/moss-cushion.png')

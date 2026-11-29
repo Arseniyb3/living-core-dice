@@ -1,42 +1,12 @@
-"""Bake three tepal pigments from the garden concept and a cutout moss cushion."""
+"""Draw the feather-moss cutout from a seeded arrangement of shoots."""
 import math
 import random
-import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
 out = Path(__file__).resolve().parents[2] / "assets/anemone"
-
-
-def tepal_atlas(concept):
-    src = np.asarray(Image.open(concept).convert("RGB"), dtype=float)
-    # Corresponding landmarks on either edge of the right, upper and lower
-    # tepals of the front-facing flower, measured in the 1312px concept.
-    pairs = [
-        ([(729,549),(731,501),(738,465),(753,442),(775,441),(806,459),(844,474),(876,482)],
-         [(735,572),(753,590),(781,602),(809,603),(835,589),(859,564),(875,531),(879,495)]),
-        ([(621,492),(599,464),(574,432),(552,407),(535,376),(539,365),(574,348),(625,312)],
-         [(695,492),(715,470),(730,448),(734,421),(715,389),(691,365),(671,344),(644,315)]),
-        ([(680,622),(675,652),(672,678),(675,707),(687,732),(700,748),(724,758),(746,765)],
-         [(726,596),(748,612),(766,634),(782,656),(782,689),(774,716),(758,741),(750,759)])]
-    t, w = np.meshgrid(np.linspace(0,1,320),np.linspace(1,0,256))
-    tiles=[]
-    for left,right in pairs:
-        def curve(points):
-            return np.stack([np.interp(t,np.linspace(0,1,len(points)),v) for v in zip(*points)],axis=-1)
-        xy=curve(left)*(1-w[...,None])+curve(right)*w[...,None]
-        xy *= np.array([src.shape[1]/1312,src.shape[0]/1199])
-        x,y=xy[...,0],xy[...,1];ix,iy=x.astype(int),y.astype(int)
-        dx,dy=(x-ix)[...,None],(y-iy)[...,None]
-        rgb=(src[iy,ix]*(1-dx)+src[iy,ix+1]*dx)*(1-dy)+(src[iy+1,ix]*(1-dx)+src[iy+1,ix+1]*dx)*dy
-        # Remove broad baked illumination but retain the pigment and pale venation.
-        blur=np.asarray(Image.fromarray(rgb.astype('uint8')).filter(ImageFilter.GaussianBlur(9)),dtype=float)
-        luma=blur@np.array([.25,.59,.16])
-        rgb=(rgb+.55*(rgb-blur))*(.45+.55*181/np.maximum(80,luma))[...,None]
-        tiles.append(np.uint8(np.clip(rgb,0,255)))
-    Image.fromarray(np.vstack(tiles)).save(out/'tepal-pigments.jpg',quality=95,subsampling=0)
 
 
 def moss_cushion():
@@ -64,23 +34,5 @@ def moss_cushion():
     background.putalpha(im.getchannel('A'));background.resize((256,256),Image.Resampling.LANCZOS).save(out/'moss-cushion.png')
 
 
-def cambium(concept):
-    src=np.asarray(Image.open(concept).convert('RGB'),dtype=float)
-    u,v=np.meshgrid(np.arange(192)/192,np.arange(400)/400)
-    # The curved trunk to the left of the main blossom. A mirrored wrap puts
-    # its narrow strip around the circumference without a cut through a ridge.
-    y=267+(1-np.cos(2*np.pi*v))*.5*198
-    cy=[267,285,310,335,360,385,410,435,465]
-    cx=[595,580,560,544,527,508,484,463,433]
-    half=np.interp(y,cy,[8,10,12,13,13,14,14,15,15])
-    x=np.interp(y,cy,cx)+half*np.cos(np.pi*2*u)
-    ix=x.astype(int);iy=y.astype(int);a=(x-ix)[...,None];b=(y-iy)[...,None]
-    tex=(src[iy,ix]*(1-a)+src[iy,ix+1]*a)*(1-b)+(src[iy+1,ix]*(1-a)+src[iy+1,ix+1]*a)*b
-    rgb=Image.fromarray(np.uint8(np.clip(tex,0,255)))
-    rgb.save(out/'cambium.jpg',quality=95,subsampling=0)
-
-
 if __name__=='__main__':
-    tepal_atlas(sys.argv[1])
-    cambium(sys.argv[1])
     moss_cushion()
