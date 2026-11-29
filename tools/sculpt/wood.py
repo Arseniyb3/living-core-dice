@@ -33,18 +33,22 @@ def bake(shape):
             if key in edges:continue
             a,b=(points[k] for k in key);d=b-a;length=d.length
             up=(a+b).normalized();side=d.cross(up).normalized();phase=rnd.uniform(0,math.tau)
-            width=min(.057,.043*length)*(1+.17*math.sin(phase))
+            width=min(.054,.036*length)*(1+.18*math.sin(phase))
             def path(t,a=a,b=b,side=side,up=up,w=width,ph=phase):
                 sine=math.sin(math.pi*t)
-                return a.lerp(b,t)*.970+side*(w*sine*(1.65*math.sin(5.2*t+ph)+.65*math.cos(2.1*t)))+up*(w*.91*sine*math.sin(5*t+ph))
+                return a.lerp(b,t)*.968+side*(w*sine*(2.3*math.sin(6.1*t+ph)+.8*math.cos(2.1*t)))+up*(w*1.05*sine*math.sin(5*t+ph))
             def radius(t,w=width,ph=phase):
                 return w*(.89+.145*math.sin(math.tau*t+ph)+.24*math.cos(math.pi*t)**4)
             edges[key]=(path,radius)
             sweep(path,radius)
-            # A cambial ridge winds along this bough, flattening back into its bark.
+            # The sister root splits from the bough, crosses over it and grafts
+            # back under it. The open eye of the fork survives the voxel weld.
+            handed=rnd.choice((-1,1))
             def rib(t):
-                a=phase+4.7*t;return path(t)+(side*math.cos(a)+up*math.sin(a))*(radius(t)*.86)
-            sweep(rib,lambda t:width*(.20+.13*math.sin(math.pi*t)),19)
+                angle=phase+handed*(6.8*t+.38*math.sin(5*t))
+                opening=math.sin(math.pi*t)**.8*(1.46+.65*math.sin(7*t+phase))
+                return path(t)+(side*math.cos(angle)+up*math.sin(angle))*radius(t)*(.44+opening)
+            sweep(rib,lambda t:width*(.32+.20*math.sin(math.pi*t)),31)
     def edge_from(start,end,t):
         key=tuple(sorted((start,end)));path,r=edges[key];q=t if key[0]==start else 1-t
         return path(q),r(q)
@@ -60,20 +64,29 @@ def bake(shape):
                 u=1-t
                 return p0*u**3+p1*(3*t*u*u)+p2*(3*t*t*u)+p3*t**3+bulge*(fork*math.sin(math.pi*t)**2)
             sweep(branch,lambda t:(r0*(1-t)+r3*t)*(.72-.36*math.sin(math.pi*t)**.68),22)
+            if (i+j)%3==0:
+                # A returning lateral makes an asymmetric, teardrop-shaped fork.
+                start=branch(.32);tip=edge_from(i,nxt,min(.88,hi+.28))[0]
+                shoulder=a.lerp(center,.62);under=tip.lerp(center,.23)-center.normalized()*.043
+                def lateral(t):
+                    u=1-t
+                    return start*u**3+shoulder*(3*t*u*u)+under*(3*t*t*u)+tip*t**3
+                sweep(lateral,lambda t:r3*(.28+.21*math.cos(math.pi*t)**2),21)
     obj=new_mesh(shape+' | living heartwood',verts,faces)
     bpy.context.view_layer.objects.active=obj;obj.select_set(True)
     obj.data.remesh_voxel_size=.009 if shape in ('d20','d12') else .011
     bpy.ops.object.voxel_remesh()
     smooth_mod=obj.modifiers.new('Grown junctions','SMOOTH');smooth_mod.factor=.74;smooth_mod.iterations=4
     bpy.ops.object.modifier_apply(modifier=smooth_mod.name)
-    dec=obj.modifiers.new('Game silhouette','DECIMATE');dec.ratio=min(1.,(1600+len(polys)*106)/max(1,sum(len(f.vertices)-2 for f in obj.data.polygons)))
+    dec=obj.modifiers.new('Game silhouette','DECIMATE');dec.ratio=min(1.,(2300+len(polys)*160)/max(1,sum(len(f.vertices)-2 for f in obj.data.polygons)))
     bpy.ops.object.modifier_apply(modifier=dec.name)
     for p in obj.data.polygons:p.use_smooth=True
     tree=KDTree(len(samples))
     for i,(p,*_) in enumerate(samples):tree.insert(p,i)
     tree.balance()
     bvh=BVHTree.FromPolygons([v.co for v in obj.data.vertices],[p.vertices[:] for p in obj.data.polygons])
-    traits=[];axes=[];colors=[];mverts=[];mfaces=[];mcolors=[]
+    traits=[];axes=[];colors=[];mverts=[];mfaces=[];mcolors=[];muv=[]
+    moss_centers=set()
     for v in obj.data.vertices:
         p=V(game_xyz(v.co));n=V(game_xyz(v.normal)).normalized();radial=p.normalized()
         nearby=tree.find_n(p,7)
@@ -95,19 +108,19 @@ def bake(shape):
         ao=1.-.86*hits/8.
         traits.append((moss,ao,wet,1.))
         colors.append(tuple((1-moss)*c*ao+moss*m*ao for c,m in zip((.24,.103,.034),(.095,.126,.032))))
-        if moss<.43 or rnd.random()>moss*.115 or n.dot(radial)<-.1:continue
-        # Individual leafy moss shoots follow the outside bark and its forks.
-        for j in range(rnd.randrange(3,7)):
-            a=rnd.random()*math.tau;d=(side*math.cos(a)+across*math.sin(a))
-            stem=p+d*(rnd.random()*.017)-n*.002
-            height=rnd.uniform(.008,.021)*(.60+.64*moss);sway=d*height*.52+n*height
-            hue=rnd.random();tone=(.069+.068*hue,.102+.074*hue,.021+.054*hue)
-            for leaf in range(4):
-                ang=a+2.39996*leaf;out=side*math.cos(ang)+across*math.sin(ang);w=n.cross(out)*height*.13
-                base=stem+sway*(.14*leaf);mid=base+out*height*.28+n*height*.28
-                k=len(mverts);mverts.extend([base,mid+w,mid-w,mid+out*height*.22+n*height*.32])
-                mfaces.extend([(k,k+1,k+2),(k+2,k+1,k+3)])
-                mcolors.extend([tuple(x*c for c in tone) for x in (.43,.88,.72,1.3)])
+        cell=tuple(math.floor(c/.047) for c in p)
+        if moss<.42 or n.dot(radial)<-.12 or cell in moss_centers or rnd.random()>moss*.80:continue
+        moss_centers.add(cell)
+        height=rnd.uniform(.025,.048)*(.67+.44*moss);spread=height*rnd.uniform(.93,1.52)
+        phase=rnd.random()*math.tau;warm=rnd.uniform(.78,1.16)
+        for blade in range(5):
+            angle=phase+blade*math.tau/5;out=side*math.cos(angle)+across*math.sin(angle)
+            wide=n.cross(out)*spread*.66
+            base=p+out*spread*.09-n*.006
+            top=base+n*height*rnd.uniform(.79,1.13)+out*spread*.62
+            k=len(mverts);mverts.extend((base-wide,base+wide,top+wide*.87,top-wide*.87))
+            mfaces.extend(((k,k+1,k+2),(k,k+2,k+3)));muv.extend(((0,0),(1,0),(1,1),(0,1)))
+            mcolors.extend([(warm,ao,moss)]*4)
     pigment_material(obj,colors);point_attribute(obj.data,'Growth',traits,'FLOAT_COLOR');point_attribute(obj.data,'Fiber',axes,'FLOAT_VECTOR')
     # Unwrap each fork along its original centreline, retaining welded normals
     # at the junction. Only texture coordinates split at the bark seam.
@@ -131,7 +144,9 @@ def bake(shape):
             uv.data[lid].uv=(u+int(wrap and u<.5),v)
     export_mesh(obj,shape+'.json.gz',[('growth',traits,4),('fiber',axes,3)],uv)
     tuft=new_mesh(shape+' | moss shoots',mverts,mfaces);pigment_material(tuft,mcolors,.97)
-    export_mesh(tuft,shape+'-moss.json.gz',[('tint',mcolors,3)])
+    cups=tuft.data.uv_layers.new(name='Moss cushion')
+    for loop in tuft.data.loops:cups.data[loop.index].uv=muv[loop.vertex_index]
+    export_mesh(tuft,shape+'-moss.json.gz',[('tint',mcolors,3)],cups)
     return obj,tuft
 
 if __name__=='__main__':

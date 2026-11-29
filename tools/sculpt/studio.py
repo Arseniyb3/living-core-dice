@@ -44,19 +44,22 @@ def grove(model,atlas):
     uv=obj.data.uv_layers.new(name='Petal and native numeral')
     for loop in obj.data.loops:
         row=rows[loop.vertex_index];kind,t,k,u,v=row[6:]
-        uv.data[loop.index].uv=(u,v if shape['flipY'] else 1-v) if kind==2 else (t,.5+.5*k)
+        if kind==2:coords=(u,v if shape['flipY'] else 1-v)
+        elif kind==3:coords=(t,(2-row[5]+.016+.968*(.5+.5*k))/3)
+        else:coords=(t,.5+.5*k)
+        uv.data[loop.index].uv=coords
     def part(kind,name):
         m,t,bs=material(name,.89);c=vertex_color(t)
         if kind==3:
-            paper=channel(t,texture(t,ROOT/'assets/anemone/petal.png',True),0)
+            c=texture(t,ROOT/'assets/anemone/tepal-pigments.jpg')
             bump=t.nodes.new('ShaderNodeBump');bump.inputs['Strength'].default_value=.19;bump.inputs['Distance'].default_value=.002
-            t.links.new(paper,bump.inputs['Height']);t.links.new(bump.outputs['Normal'],bs.inputs['Normal'])
+            t.links.new(c,bump.inputs['Height']);t.links.new(bump.outputs['Normal'],bs.inputs['Normal'])
             bs.inputs['Subsurface Weight'].default_value=.057
         if kind==2:
             ink=channel(t,texture(t,Path(atlas),True),2);c=mix(t,(.78,.47,.15),(.033,.012,.005),ink)
-        if kind==6:c=mix(t,c,(.010,.023,.005),.58)
+        if kind==6:c=mix(t,c,(.034,.016,.007),.58)
         return bind(m,t,bs,c)
-    parts=[(0,'Stems and pollen'),(2,'Golden receptacle with numerals'),(3,'Blush anemone silk'),(4,'Young leaves'),(6,'Shadow bracts')]
+    parts=[(0,'Stems and pollen'),(2,'Golden receptacle with numerals'),(3,'Blush anemone silk'),(4,'Young leaves'),(6,'Buried root ball')]
     for k,name in parts:obj.data.materials.append(part(k,name))
     slots={k:i for i,(k,_) in enumerate(parts)}
     for poly in obj.data.polygons:poly.material_index=slots[int(rows[poly.vertices[0]][6])]
@@ -66,10 +69,16 @@ def grove(model,atlas):
         if row[6]==3:bend.data[i].co+=bend.data[i].co.normalized()*(.035*row[7]**2)
     for branch in [o for o in bpy.context.scene.objects if 'living heartwood' in o.name]:
         m,t,bs=material(branch.name+' | damp cambium',.83);growth=vertex_color(t,'Growth')
-        moss=channel(t,growth,0);wood=texture(t,ROOT/'assets/oak/Diffuse.jpg')
+        moss=channel(t,growth,0);oak=texture(t,ROOT/'assets/oak/Diffuse.jpg')
+        wood=mix(t,oak,texture(t,ROOT/'assets/anemone/cambium.jpg'),.64)
         n=t.nodes.new('ShaderNodeNormalMap');n.inputs['Strength'].default_value=.53
         t.links.new(texture(t,ROOT/'assets/oak/nor_gl.jpg',True),n.inputs['Color']);t.links.new(n.outputs['Normal'],bs.inputs['Normal'])
         bind(m,t,bs,mix(t,wood,vertex_color(t),moss));branch.data.materials[0]=m
+    for cushion in [o for o in bpy.context.scene.objects if 'moss shoots' in o.name]:
+        m,t,bs=material(cushion.name+' | feather moss',.96)
+        green=texture(t,ROOT/'assets/anemone/moss-cushion.png')
+        t.links.new(green.node.outputs['Alpha'],bs.inputs['Alpha'])
+        bind(m,t,bs,green);cushion.data.materials[0]=m
     return obj
 def wolf():
     obj=next(o for o in bpy.context.scene.objects if o.type=='MESH');obj.data.materials.clear()

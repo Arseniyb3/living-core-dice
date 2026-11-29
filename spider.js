@@ -60,6 +60,7 @@ function relief(source,shape,fairy,atlas,sculpts){
   if(cache.has(key))return cache.get(key);
   const frame=topology(source,shape);
   const pos=[],uv=[],tints=[],pins=[],grain=[],pivots=[],hinges=[],index=[];
+  const silkUV=[];
   const bakedNormals=[];
   let mobility=0;
   function vertex(p,color,bark=null){
@@ -69,7 +70,7 @@ function relief(source,shape,fairy,atlas,sculpts){
       if(bark?.bakedNormal)bakedNormals.push([pos.length/3,bark.bakedNormal]);
       pivots.push(pivot?.x??0,pivot?.y??0,pivot?.z??0);
       hinges.push(hinge?.x??0,hinge?.y??0,hinge?.z??0,bark?.weight??0);
-    }
+    }else silkUV.push(bark?.u??0,bark?.v??0,bark?.panel??0);
     pins.push(mobility);
     const m=(!fairy || bark?.seedhead)?frame.mark(bark?.markPoint??p,bark?.face):null;
     pos.push(p.x,p.y,p.z);uv.push(m?.x??0,m?.y??0);tints.push(color[0],color[1],color[2]);
@@ -106,21 +107,44 @@ function relief(source,shape,fairy,atlas,sculpts){
   if(!fairy){
     // Bundles wind around the convex hull in differently inclined planes. Short
     // loose bridges between adjacent lashings give the cage a second silhouette.
-    for(let i=0;i<8;i++){
+    for(let i=0;i<17;i++){
       const axis=new Vector3(Math.sin(i*2.39),.25+1.7*sineRandom(9+i),Math.cos(i*2.39)).normalize();
       const u=v().crossVectors(axis,new Vector3(0,0,1)).normalize(),w=v().crossVectors(axis,u);
-      const offset=(sineRandom(i+14)-.5)*1.32,count=i<2?2:1;
+      const offset=(sineRandom(i+14)-.5)*1.32,count=i<4?2:1;
       for(let strand=0;strand<count;strand++){
-        const curve=points(32,t=>{
+        const curve=points(42,t=>{
           const a=t*tau+.1*i,p=u.clone().multiplyScalar(Math.cos(a)).addScaledVector(w,Math.sin(a))
             .addScaledVector(axis,offset+.13*Math.sin(2*a+i)+.035*Math.sin(7*a+i)+strand*.018);
-          const hit=frame.project(p);return broodSurface(hit.p,hit.face).addScaledVector(hit.face.n,.020+.009*strand+.021*Math.pow(.5+.5*Math.cos(3*a+i),7.));
+          const hit=frame.project(p),bed=broodSurface(hit.p,hit.face);
+          return bed.lerp(hit.p,.48+.25*Math.sin(.5*a+i)**2).addScaledVector(hit.face.n,.030+.009*strand+.021*Math.pow(.5+.5*Math.cos(3*a+i),7.));
         });
         const e=.29+.48*sineRandom(i+strand*37);
-        tube(curve,strand===1?.0018:.0027,[e*.32,e*.30,e*.28],3,t=>(.18+.18*sineRandom(i))*Math.sin(Math.PI*(3+i%4)*t)**2);
+        tube(curve,strand===1?.0023:.0034,[e*.57,e*.59,e*.63],3,t=>(.18+.18*sineRandom(i))*Math.sin(Math.PI*(3+i%4)*t)**2);
       }
     }
     for(const [i,f] of frame.faces.entries()){
+      // A triangular sheet spans each pocket between rim anchors. Silk bunches
+      // into many fine strands near the attachment and parts towards the centre.
+      for(const [corner,anchor] of f.corners.entries()){
+        const next=f.corners[(corner+1)%f.corners.length],prev=f.corners[(corner+f.corners.length-1)%f.corners.length];
+        const seed=sineRandom(i*13+corner*5+.3);
+        if(seed<.29)continue;
+        const left=mix(anchor,prev,.19+.23*seed),right=mix(anchor,next,.31+.25*sineRandom(i+corner));
+        const gather=broodSurface(mix(anchor,f.center,.10),f).addScaledVector(f.n,.028);
+        let previous=[];
+        for(let row=0;row<=5;row++){
+          const ids=[],t=row/5;
+          for(let k=0;k<=row;k++){
+            const w=row?k/row:.5,fringe=mix(left,right,w).lerp(f.center,.23*Math.sin(Math.PI*w));
+            const hem=broodSurface(fringe,f).addScaledVector(f.n,.042+.026*Math.sin(Math.PI*w));
+            const q=mix(gather,hem,t).addScaledVector(f.n,.030*Math.sin(Math.PI*t));
+            mobility=.16*Math.sin(Math.PI*t)+.12*t*Math.sin(Math.PI*w);
+            ids.push(vertex(q,[.45,.408,.354],{u:t,v:w*t,panel:1+seed}));
+            if(k){index.push(previous[k-1],ids[k-1],ids[k]);if(k<row)index.push(previous[k-1],ids[k],previous[k]);}
+          }
+          previous=ids;
+        }
+      }
       const a=mix(f.center,f.corners[0],.76),b=mix(f.center,f.corners[1],.84);
       const arch=t=>mix(a,b,t).addScaledVector(f.n,.027+.046*Math.sin(t*Math.PI));
       tube(points(8,arch),.0025,[.17,.16,.15],3,t=>Math.sin(Math.PI*t));
@@ -136,7 +160,7 @@ function relief(source,shape,fairy,atlas,sculpts){
   }
   const g=new BufferGeometry();
   g.setAttribute("position",new Float32BufferAttribute(pos,3));g.setAttribute("uv",new Float32BufferAttribute(uv,2));
-  if(!fairy)g.setAttribute("mobility",new Float32BufferAttribute(pins,1));
+  if(!fairy){g.setAttribute("mobility",new Float32BufferAttribute(pins,1));g.setAttribute("silkWeave",new Float32BufferAttribute(silkUV,3));}
   else{
     g.setAttribute("grain",new Float32BufferAttribute(grain,3));
     g.setAttribute("pivot",new Float32BufferAttribute(pivots,3));
@@ -163,6 +187,8 @@ attribute vec3 support;
 uniform vec3 silkOffset,silkTwist;
 #if defined(RELIEF) && !defined(FAIRY)
 attribute float mobility;
+attribute vec3 silkWeave;
+varying vec3 veil;
 #endif
 #ifdef RELIEF
 attribute vec3 tint;
@@ -193,6 +219,7 @@ void main(){
     }
   #endif
   #if defined(RELIEF) && !defined(FAIRY)
+    veil=silkWeave;
     vec3 outward=normalize(position);
     vec3 pull=silkOffset+cross(silkTwist,position);
     pull-=outward*min(0.,dot(outward,pull))*.83;
@@ -220,7 +247,14 @@ void main(){
 }`;
 const frag=`
 uniform sampler2D atlas;uniform float fade,bloom,clock;
-uniform sampler2D oakColor,oakNormal,oakRelief,petalMap;
+uniform sampler2D oakColor,oakNormal,oakRelief,petalMap,tepalTint,mossSpray,cambium;
+#if defined(RELIEF) && !defined(FAIRY)
+varying vec3 veil;
+float strand(float coord,float width){
+  float aa=min(.36,max(.016,fwidth(coord)*.56));
+  return 1.-smoothstep(max(.001,width-aa),width+aa,abs(fract(coord+.5)-.5));
+}
+#endif
 #if defined(RELIEF) && defined(FAIRY)
 varying vec3 branch,woodAxis;
 #endif
@@ -250,28 +284,31 @@ void main(){
  #ifdef RELIEF
    #ifdef FAIRY
      if(branch.z>5.5){
-       float depth=smoothstep(.30,.99,branch.x);
-       col=shade*(.25+.76*light)*(.42+.54*depth+.14*grain3(local*40.));
+       col=shade*(.39+.58*light)*(.59+.43*grain3(local*28.));
      }else if(branch.z>4.5){
-       float lobe=.52+.48*max(0.,dot(n,l));
-       col=shade*(.44+.70*lobe)+shade*rim*.065;
+       vec4 shoot=texture2D(mossSpray,branch.xy);
+       if(shoot.a<.39) discard;
+       float lightThrough=.66+.32*abs(dot(n,l))+.14*branch.y;
+       col=shoot.rgb*vec3(shade.r,1.,.88)*shade.g*lightThrough;
      }else if(branch.z>3.5){
        float t=branch.x,w=branch.y;
        float midrib=1.-smoothstep(.003,.054+fwidth(w),abs(w));
-       float forks=abs(fract(6.5*t-.98*abs(w)-.26*w*w)-.5);
+       float forks=abs(fract(8.5*t-1.3*abs(w)-.46*w*w)-.5);
        float vein=(1.-smoothstep(.007,.052+fwidth(t)*4.,forks))*(1.-abs(w));
-       col=shade*(.28+.58*light)*(.76+.21*grain3(local*107.));
-       col+=vec3(.071,.088,.031)*(midrib+.32*vein)+vec3(.017,.020,.010)*spec;
+       col=shade*(.34+.74*light)*(.67+.32*grain3(local*79.)+.12*(1.-abs(w)));
+       col+=vec3(.085,.092,.032)*(.82*midrib+.60*vein)+vec3(.024,.022,.010)*spec;
      }else if(branch.z>2.5){
        float t=branch.x,w=branch.y;
        vec3 paper=texture2D(petalMap,vec2(t,.5+.5*w)).rgb;
-       float blush=(.10+.66*(1.-shade.g)+.36*abs(w)*abs(w))*smoothstep(.28,1.,t);
-       if(!gl_FrontFacing)blush=min(1.,blush+.30);
-       vec3 ivory=mix(vec3(.43,.223,.079),vec3(.85,.665,.461),smoothstep(.02,.56,t));
-       vec3 pigment=mix(ivory,vec3(.76,.353,.342),.63*blush)*shade.r;
-       float veins=(paper.r-.525)*(.37+.18*shade.b);
-       float wrap=.32+.52*max(0.,dot(n,l))+.11*max(0.,-dot(n,l));
-       col=pigment*(wrap+.09*paper.g+veins)*(.72+.26*smoothstep(.05,.62,t))*(.87+.13*shade.g)+vec3(.082,.062,.041)*(rim*.32+spec*.10);
+       vec2 pigmentUV=vec2(t,(2.-shade.b+.016+.968*(.5+.5*w))/3.);
+       vec3 sampled=texture2D(tepalTint,pigmentUV).rgb;
+       float edge=smoothstep(.58,.99,max(abs(w)*(.55+.48*t),t+.058*sin(4.*w+shade.b))+.065*(paper.g-.48));
+       float blush=edge*(.46+.28*(1.-shade.g)) + (gl_FrontFacing?.035:.22);
+       vec3 tissue=mix(sampled*vec3(1.13,1.13,1.09),vec3(.81,.65,.48),.23);
+       tissue=mix(tissue,tissue*vec3(1.055,.66,.75)+vec3(.040,.011,.020),blush);
+       tissue=mix(tissue,vec3(.56,.255,.051),.39*(1.-smoothstep(.08,.60,t)));
+       float vein=paper.r-.52,wrap=.49+.48*max(0.,dot(n,l))+.17*max(0.,-dot(n,l));
+       col=tissue*(wrap+.19*vein+.07*paper.g)*shade.r+vec3(.073,.052,.039)*(rim*.31+spec*.15);
      }else if(branch.z>1.5){
        float seeds=grain3(local*148.);
        float rad=length(branch.xy);
@@ -281,18 +318,27 @@ void main(){
        float ink=smoothstep(.025,.58,glyph.b);
        col=mix(velvet,vec3(.035,.012,.005),ink);
      }else if(branch.z>.5){
-       vec2 grainUV=branch.xy;
+       vec2 grainUV=branch.xy*vec2(.82,.76);
        vec3 bark=texture2D(oakColor,grainUV).rgb;
-       float grain=texture2D(oakNormal,grainUV).r-.5;
+       vec3 detail=texture2D(oakNormal,grainUV).rgb*2.-1.;
+       vec3 barkStrip=texture2D(cambium,branch.xy*vec2(1.,.61)).rgb;
        float relief=texture2D(oakRelief,grainUV).r;
-       float moss=smoothstep(.28,.84,shade.r+.26*(grain3(local*122.)-.5));
+       float moss=smoothstep(.33,.89,shade.r+.34*(grain3(local*119.)-.5));
        float wet=shade.b*(1.-moss)*smoothstep(.34,.78,relief);
-       vec3 timber=mix(bark*vec3(1.42,.84,.44),vec3(.30,.097,.023),.25);
-       timber*=.77+.35*relief-.19*wet;
+       float swirl=branch.x*6.28318+ .12*sin(branch.y*16.+3.*sin(branch.x*6.28318));
+       float flutes=sin(7.*swirl+.56*sin(4.*swirl+branch.y*5.)+.21*(relief-.5));
+       float cleft=smoothstep(.02,.89,flutes);
+       vec3 dp1=dFdx(p),dp2=dFdy(p);
+       vec2 du1=dFdx(grainUV),du2=dFdy(grainUV);
+       vec3 t=cross(dp2,n)*du1.x+cross(n,dp1)*du2.x,b=cross(dp2,n)*du1.y+cross(n,dp1)*du2.y;
+       float strength=inversesqrt(max(max(dot(t,t),dot(b,b)),1e-12));
+       vec3 barkN=normalize(n+.51*strength*(t*(detail.x+.16*cos(7.*swirl))+b*detail.y));
+       vec3 timber=mix(bark*vec3(1.36,.98,.66),barkStrip*vec3(.92,.83,.72),.64);
+       timber*=1.14-.16*cleft+.28*(relief-.5)-.14*wet;
        float pile=grain3(local*174.);
-       vec3 lichen=mix(vec3(.037,.047,.008),vec3(.19,.215,.041),pile);
-       col=mix(timber,lichen,moss)*shade.g*(.41+.86*max(0.,dot(n,l)+.53*grain));
-       col+=vec3(.24,.164,.096)*pow(max(0.,dot(n,normalize(l+v))),42.)*wet*(.40+.22*abs(dot(normalize(woodAxis),localLamp)));
+       vec3 lichen=mix(vec3(.042,.052,.010),vec3(.24,.265,.047),pile);
+       col=mix(timber,lichen,moss)*shade.g*(.33+.86*max(0.,dot(barkN,l)));
+       col+=vec3(.24,.164,.096)*pow(max(0.,dot(barkN,normalize(l+v))),25.)*(.075+wet*.79);
      }else{
        float petal=smoothstep(.10,.45,shade.r)*smoothstep(.03,.25,shade.b);
        float fine=grain3(local*152.);
@@ -304,6 +350,16 @@ void main(){
    #else
      if(texture2D(atlas,mark).r>.32)discard;
      col=shade*(.38+.44*light)+vec3(.085,.074,.064)*(spec+.22*rim);
+     if(veil.z>.5){
+       float t=veil.x,w=veil.y/max(t,.012),s=veil.z*17.;
+       float run=w*(7.+5.*fract(s))+.58*sin(7.*t+w*5.+s)+.36*sin(w*18.+s)*t;
+       float warp=strand(run,.079)+.38*strand(1.89*run+.61*sin(8.*t+s),.067);
+       float tie=strand(t*(5.+fract(s*.7)*4.)+w*.85+.57*sin(w*6.+s),.052);
+       float nap=(.7+.3*sin(run*2.+s))*(1.-smoothstep(.70,1.,t));
+       float coverage=max(warp*.92,tie*(.31+.53*nap))+.21*(1.-smoothstep(.05,.49,t));
+       if(coverage<.40+.24*t*t+.10*sin(12.*t+w*9.+s))discard;
+       col=mix(vec3(.053,.047,.049),vec3(.28,.253,.237),clamp(coverage*.54+.09*nap,0.,1.))*(.61+.39*light);
+     }
    #endif
  #else
    #ifdef FAIRY
@@ -314,7 +370,7 @@ void main(){
      vec4 thread=texture2D(atlas,mark);
      float fringe=grain3(local*121.);
      float gap=grain3(local*12.+flatN*.18)*.84+.16*grain3(local*45.);
-     if(gap>.748 && thread.r<.05)discard;
+     col*=1.-.35*smoothstep(.54,.82,gap);
      col=mix(col,col*.48,smoothstep(.12,.70,thread.r));
      vec3 silkInk=vec3(.61,.453,.296)*(.51+.46*light)*(.85+.15*fringe);
      col=mix(col,silkInk,smoothstep(.07,.72,thread.b));
@@ -331,7 +387,7 @@ export function applySculpture(die,kind,dice3d,maps=[],sculpts=[]){
     pair=[false,true].map(outer=>{
       const mat=new ShaderMaterial({vertexShader:vert,fragmentShader:frag,side:DoubleSide,transparent:true,forceSinglePass:true,
         defines:{...(fairy?{FAIRY:1}:{}),...(outer?{RELIEF:1}:{})},
-        uniforms:{atlas:{value:base.map},oakColor:{value:maps[0]??null},oakNormal:{value:maps[1]??null},oakRelief:{value:maps[2]??null},petalMap:{value:maps[3]??null},radius:{value:1},fade:{value:1},bloom:{value:0},clock:{value:0},silkOffset:{value:v()},silkTwist:{value:v()}}});
+        uniforms:{atlas:{value:base.map},oakColor:{value:maps[0]??null},oakNormal:{value:maps[1]??null},oakRelief:{value:maps[2]??null},petalMap:{value:maps[3]??null},tepalTint:{value:maps[4]??null},mossSpray:{value:maps[5]??null},cambium:{value:maps[6]??null},radius:{value:1},fade:{value:1},bloom:{value:0},clock:{value:0},silkOffset:{value:v()},silkTwist:{value:v()}}});
       mat.name=(fairy?"Court of Pollen":"Silkbound")+(outer?" relief":" gemstone");
       mat.userData.system=base.userData.system;mat.emissive=new Color(fairy?0x789563:0);
       mat.onBeforeRender=function(renderer,scene,camera,g,node){
@@ -371,7 +427,7 @@ export function applySculpture(die,kind,dice3d,maps=[],sculpts=[]){
     const frame=silkFrames.get(decoration);
     addCrawlers(shell,frame,base,dice3d,maps[0],sculpts[0]);
     const bowl=new Mesh(frame.substrate,pair[2]);bowl.name="Recessed silk scaffold";
-    bowl.raycast=()=>{};bowl.layers.enable(1);shell.add(bowl);
+    bowl.renderOrder=-1;bowl.raycast=()=>{};bowl.layers.enable(1);shell.add(bowl);
   }
   addBroodOrPollen(die,base,dice3d,fairy,maps[0]);
 }
