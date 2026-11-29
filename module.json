@@ -2,11 +2,11 @@
   "id": "living-core-dice",
   "title": "Living Core Dice",
   "description": "Шесть наборов с гравировкой: Око Бездны, Живой фосфор, Угольный латник, Шёлковый кокон, Двор пыльцы и Костяной реликварий.",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "url": "https://github.com/Arseniyb3/living-core-dice",
   "authors": [{"name":"Arseniyb3","url":"https://github.com/Arseniyb3"}],
   "manifest": "https://github.com/Arseniyb3/living-core-dice/releases/latest/download/module.json",
-  "download": "https://github.com/Arseniyb3/living-core-dice/releases/download/v1.4.0/living-core-dice.zip",
+  "download": "https://github.com/Arseniyb3/living-core-dice/releases/download/v1.5.0/living-core-dice.zip",
   "compatibility": { "minimum": "14", "verified": "14.363", "maximum": "14" },
   "relationships": {
     "requires": [

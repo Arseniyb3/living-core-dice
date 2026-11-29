@@ -54,7 +54,7 @@ function cavity(geometry, shape) {
 
 // The DSN atlas and bevels stay on the original physics mesh. The fragment
 // shader composites the interior, front glass and engraving in optical order.
-export function applyCoreMaterial(mesh, kind, dice3d) {
+export function applyCoreMaterial(mesh, kind, dice3d, anatomy = null) {
   const base = mesh.material;
   const shape = mesh.shape;
   cavity(mesh.geometry, shape);
@@ -63,7 +63,7 @@ export function applyCoreMaterial(mesh, kind, dice3d) {
     material = new ShaderMaterial({
       name: `Living Core / ${kind}`,
       uniforms: {
-        faceAtlas: {value: base.map}, coreRadius: {value: 1}, fade: {value: 1},
+        faceAtlas: {value: base.map}, coreRadius: {value: 1}, fade: {value: 1}, skullMap: {value: anatomy},
         fluidField: {value: null}, waterLevel: {value: 0}, gridSpan: {value: 1},
         eyeCenter: {value: new Vector3()}, veinHeat: {value:new Float32Array(20)},
         hasBoard:{value:0},boardMap:{value:null},boardRegion:{value:new Vector4()},

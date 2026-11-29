@@ -2,6 +2,9 @@ import { DiceSystem } from "../dice-so-nice/api.js";
 import { applyCoreMaterial } from "./material.js";
 import { applyArmor } from "./armor.js";
 import { applySculpture } from "./spider.js";
+import { skullVolume } from "./anatomy.js";
+import { SettlingPollen } from "./bursts.js";
+import { oakMaps } from "./woodland.js";
 
 const shapes = [4, 6, 8, 10, 12, 20, 100];
 const kinds = new Map([
@@ -27,6 +30,9 @@ function labels(sides, kind) {
 }
 
 Hooks.once("diceSoNiceReady", dice3d => {
+  // With dice hidden DSN fires this hook synchronously, then initializes its
+  // effect registry in the same turn.
+  queueMicrotask(()=>dice3d.addSFXMode(SettlingPollen));
   const ru = game.i18n.lang.startsWith("ru");
   const names = ru ? ["Око Бездны", "Живой фосфор", "Угольный латник", "Шёлковый кокон", "Двор пыльцы", "Костяной реликварий"] : ["Abyssal Eye", "Living Phosphor", "Cinderplate", "Silkbound Cocoon", "Court of Pollen", "Bone Reliquary"];
   let index = 0;
@@ -52,11 +58,11 @@ Hooks.once("diceSoNiceReady", dice3d => {
     const pending = create.call(this, scope, type, appearance, ...rest);
     const kind = kinds.get(appearance.system);
     if (!kind || appearance.isGhost || !shapes.some(s => type === `d${s}`)) return pending;
-    return pending.then(mesh => {
+    return pending.then(async mesh => {
       if (mesh?.material?.map && mesh.material.userData.system === appearance.system) {
         if(kind==="armor")applyArmor(mesh,dice3d);
-        else if(kind==="spider" || kind==="fairy")applySculpture(mesh,kind,dice3d);
-        else applyCoreMaterial(mesh, kind, dice3d);
+        else if(kind==="spider" || kind==="fairy")applySculpture(mesh,kind,dice3d,kind==="fairy"?await oakMaps():[]);
+        else applyCoreMaterial(mesh, kind, dice3d, kind === "skull" ? await skullVolume() : null);
       }
       return mesh;
     });

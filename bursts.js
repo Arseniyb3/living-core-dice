@@ -1,8 +1,22 @@
 import {BufferGeometry,Color,DoubleSide,Float32BufferAttribute,Mesh,ShaderMaterial} from "../dice-so-nice/libs/three.module.min.js";
 import {PlateHeat} from "./contacts.js";
+import {DiceSFX} from "../dice-so-nice/api.js";
 
 const slots=4, off=-10000;
 const states=new WeakMap(), geometryCache=new Map(),materials=new WeakMap();
+// DSN keeps the roll canvas visible while a registered effect is playing.
+// Use that same lifecycle for the last pollen grains, including automatic hiding.
+export class SettlingPollen extends DiceSFX {
+  static id="living-core-settling-pollen";
+  static get specialEffectName(){return game.i18n.lang.startsWith("ru")?"Оседающая пыльца":"Settling pollen";}
+  async play(){
+    const last=states.get(this.dicemesh)?.last;
+    if(last===undefined)return false;
+    this.until=last+4.60;
+    return game.dice3d.uniforms.time.value<this.until;
+  }
+  render(){this.destroyed=game.dice3d.uniforms.time.value>=this.until;}
+}
 function burstGeometry(fairy){
   if(geometryCache.has(fairy))return geometryCache.get(fairy);
   const positions=[],actors=[];
@@ -12,7 +26,7 @@ function burstGeometry(fairy){
     }
   }
   for(let s=0;s<slots;s++){
-    if(fairy){for(let i=0;i<32;i++)quad(s,0,i);}
+    if(fairy){for(let i=0;i<64;i++)quad(s,0,i);}
     else{
       for(let i=0;i<9;i++)for(let k=0;k<10;k++)quad(s,1,i,k/10,(k+1)/10);
       for(let i=0;i<4;i++)quad(s,2,i);
@@ -38,17 +52,25 @@ void main(){
   float ang=6.283185*(fract(actor.z*.61803+p*.18+rand(seed+actor.x)));
   vec2 dir=vec2(cos(ang),sin(ang)),side=vec2(-dir.y,dir.x);
   vec3 base=vec3(h.x,0.,h.y);
-  float t=clock-h.z,life=kind<.5?(.65+1.0*p):kind<1.5?(.48+.58*q):(1.05+.74*p);
+  float t=clock-h.z,life=kind<.5?(3.25+1.35*p):kind<1.5?(.48+.58*q):(1.05+.74*p);
   species=kind;variation=p;run=0.;tile=vec2(position.x,2.*position.y-1.);
   visibility=smoothstep(0.,.045,t)*(1.-smoothstep(life*.60,life,t));
   vec3 pt=vec3(0);
   if(t<0. || t>life){gl_Position=vec4(2.,2.,2.,1.);visibility=0.;return;}
   if(kind<.5){
-    float travel=(1.-exp(-2.6*t))*(.42+2.05*q);
-    vec2 drift=dir*travel+side*.23*t*sin(2.8*t+k);
-    float rise=.045+t*(.36+1.35*p)+.10*sin(4.*t+k)*t;
+    // Initial compression expels a fan of dust. Drag kills its launch velocity
+    // and gravity then settles individual grains at different terminal speeds.
+    float travel=(1.-exp(-4.2*t))*(.32+1.65*q);
+    float loft=(.45+1.18*p)*(1.-exp(-3.8*t));
+    float fall=t*(.20+.18*p);
+    float suspended=smoothstep(0.,.38,loft-fall);
+    vec2 wind=vec2(.16,.09)*t+side*.14*(sin(1.9*t+k)-sin(k));
+    vec2 drift=dir*travel+wind*(1.-exp(-1.2*t));
+    float rise=.024+max(0.,loft-fall)+suspended*.056*sin(2.8*t+k);
     pt=vec3(drift.x,rise,drift.y);
-    float size=(.025+.064*pow(rand(k+8.),2.))*(1.+.22*sin(k+t*5.));
+    float glint=pow(max(0.,cos(k+(.9+2.1*q)*t*2.6)),13.);
+    run=glint;
+    float size=(.026+.088*pow(rand(k+8.),2.))*(1.+1.15*glint);
     vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
     vec3 up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
     pt+=size*(tile.x*right+tile.y*up);
@@ -82,10 +104,14 @@ void main(){
   #include <logdepthbuf_fragment>
   vec3 col;float a;
   if(species<.5){
-    float r=length(tile),crossLight=exp(-20.*min(abs(tile.x),abs(tile.y)))*exp(-3.8*r);
-    a=visibility*(.67*exp(-4.*r*r)+.57*crossLight)*(1.-smoothstep(.78,1.,r));
-    col=mix(vec3(.58,1.12,.30),vec3(1.8,.78,.20),variation)+1.65*exp(-16.*r*r);
-    if(bloom>.5)col*=.8;
+    float r=length(tile),grain=exp(-23.*r*r),halo=exp(-4.5*r*r);
+    float angle=6.283*variation;
+    vec2 star=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*tile;
+    float rays=exp(-30.*min(abs(star.x),abs(star.y)))*exp(-2.8*r);
+    a=visibility*(.29*halo+.84*grain+run*.96*rays)*(1.-smoothstep(.84,1.,r));
+    vec3 amber=mix(vec3(1.25,.48,.08),vec3(1.42,1.02,.40),variation);
+    col=mix(amber,vec3(2.9,2.54,1.60),clamp(grain+.84*run*rays,0.,1.));
+    if(bloom>.5)col*=1.26;
   }else if(species<1.5){a=visibility*(1.-smoothstep(.29,1.,abs(tile.x)));col=vec3(.50,.54,.56);}
   else{
     vec2 p=tile;
@@ -134,6 +160,12 @@ export function addBroodOrPollen(die,base,dice3d,fairy){
       const owner=node.parent,t=dice3d.uniforms.time.value;
       let state=states.get(owner);if(!state)states.set(owner,state=new Bursts());
       state.update(owner,dice3d,t);
+      if(fairy && owner.sim && state.last!==off && state.scheduled!==owner.sim){
+        const effects=owner.specialEffects??=[];
+        if(!effects.some(effect=>effect.specialEffect===SettlingPollen.id))
+          effects.push({specialEffect:SettlingPollen.id,options:{}});
+        state.scheduled=owner.sim;
+      }
       this.uniforms.hits.value=state.hits;this.uniforms.clock.value=t;this.uniforms.seed.value=owner.id%673;
       this.uniforms.bloom.value=dice3d.DiceFactory.realisticLighting?dice3d.uniforms.globalBloom.value:0;
       this.uniforms.fade.value=owner.material.opacity;this.uniformsNeedUpdate=true;
