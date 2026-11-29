@@ -97,20 +97,24 @@ vec3 packedBrood(vec2 uv,float time,float seed,vec2 lamp2){
     if(d<first){second=first;first=d;body=shell;key=k;}
     else second=min(second,d);
   }
-  float ridge=smoothstep(.003,.19,second-first);
-  float neck=smoothstep(.028,.10,abs(body.y-.21));
-  float highlight=exp(-12.*dot(body-.26*lamp2,body-.26*lamp2));
-  vec3 shell=mix(vec3(.040,.032,.045),vec3(.104,.059,.053),key);
-  return shell*(.47+.59*ridge)*(.67+.33*neck)+vec3(.076,.065,.084)*highlight*ridge;
+  vec2 a=(body-vec2(0.,-.11))/vec2(.34,.49),b=(body-vec2(0.,.32))/vec2(.23,.22);
+  vec2 shell=dot(a,a)<dot(b,b)?a:b;
+  float cap=sqrt(max(0.,1.-dot(shell,shell)));
+  vec3 normal=normalize(vec3(shell,cap+.04)),keyLight=normalize(vec3(lamp2,.77));
+  float gloss=pow(max(0.,dot(normal,keyLight)),12.);
+  float occlusion=smoothstep(.002,.19,second-first)*smoothstep(.02,.35,cap);
+  vec3 cuticle=mix(vec3(.071,.036,.039),vec3(.112,.062,.048),key);
+  return mix(vec3(.020,.010,.014),cuticle*(.44+.52*cap)+vec3(.34,.25,.28)*gloss,occlusion);
 }
-vec3 livingBrood(vec3 local,vec3 face,float time,vec3 localLamp){
+vec3 livingBrood(vec3 local,vec3 face,float time,vec3 localLamp,vec3 eye){
   vec3 n=normalize(face),axis=abs(n.y)<.88?vec3(0,1,0):vec3(1,0,0);
   vec3 x=normalize(cross(axis,n)),y=cross(n,x);
   vec2 uv=vec2(dot(local,x),dot(local,y)),lamp2=vec2(dot(localLamp,x),dot(localLamp,y));
   float seed=dot(floor(n*24.+.5),vec3(5.,13.,7.));
-  vec3 bed=packedBrood(uv,time,seed,lamp2);
-  vec4 under=broodLayer(uv*10.8+vec2(1.1,4.4),time*.80,seed+6.,lamp2);
-  vec4 above=broodLayer(uv*4.75+vec2(.18,-2.77),time,seed,lamp2);
+  vec2 parallax=vec2(dot(eye,x),dot(eye,y))/max(.40,abs(dot(eye,n)));
+  vec3 bed=packedBrood(uv-.032*parallax,time,seed,lamp2);
+  vec4 under=broodLayer((uv-.014*parallax)*10.0+vec2(1.1,4.4),time*.80,seed+6.,lamp2);
+  vec4 above=broodLayer(uv*7.2+vec2(.18,-2.77),time,seed,lamp2);
   bed=mix(bed,under.rgb*.78,under.a);
   return mix(bed,above.rgb,above.a);
 }`;

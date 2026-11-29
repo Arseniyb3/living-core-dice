@@ -1,5 +1,3 @@
-// Loft live roots over polygon chords. A crossing alternates height in both
-// families, leaving an open lattice with space for growth between the roots.
 import {Vector3} from "../dice-so-nice/libs/three.module.min.js";
 
 const tau=Math.PI*2;
@@ -47,56 +45,8 @@ function faceSpace(face){
   return {reach,axis,n};
 }
 
-function family(face,dir,levels){
-  const side=new Vector3().crossVectors(face.n,dir).normalize();
-  const offsets=face.corners.map(p=>p.clone().sub(face.center).dot(side));
-  const lo=Math.min(...offsets),hi=Math.max(...offsets);
-  const lanes=levels.map(l=>l*(l<0?-lo:hi));
-  function chord(height){
-    const ends=[];
-    for(let i=0;i<offsets.length;i++){
-      const j=(i+1)%offsets.length;
-      if((offsets[i]<=height)===(offsets[j]<=height))continue;
-      ends.push(mix(face.corners[i],face.corners[j],(height-offsets[i])/(offsets[j]-offsets[i])));
-    }
-    ends.sort((a,b)=>a.dot(dir)-b.dot(dir));
-    return ends;
-  }
-  function phase(p){
-    const offset=p.clone().sub(face.center).dot(side);
-    const i=offset<lanes[1]?0:1;
-    return i+(offset-lanes[i])/(lanes[i+1]-lanes[i]);
-  }
-  return {side,lanes,chord,phase};
-}
-
-function rootPockets(face, R, paths, seed, marks){
-  const candidates=[];
-  for(let e=0;e<face.corners.length;e++){
-    const a=face.corners[e],b=face.corners[(e+1)%face.corners.length];
-    for(let i=1;i<=8;i++)for(let j=0;j<i;j++){
-      const p=mix(face.center,mix(a,b,(j+.3+.35*random(seed+i+j))/i),i/9);
-      if(shelter(p,marks,R)>.36)continue;
-      let nearest=Infinity,root=null;
-      for(const sample of paths){
-        const gap=p.distanceTo(sample.center)-sample.width;
-        if(gap<nearest){nearest=gap;root=sample;}
-      }
-      if(nearest>.035*R)candidates.push({p,root,clearance:nearest});
-    }
-  }
-  candidates.sort((a,b)=>b.clearance-a.clearance);
-  const chosen=[];
-  for(const c of candidates){
-    if(chosen.every(k=>k.p.distanceTo(c.p)>R*.74)){
-      chosen.push(c);if(chosen.length===2)break;
-    }
-  }
-  return chosen;
-}
-
 // Find the printed strokes in the actual DSN atlas. A d4 has three separate
-// corner marks; a percentile die needs a single piece of timber under two digits.
+// corner marks; a percentile die needs both digits within one flower.
 function numberSites(frame,face,axis,texture,pixels,R){
   const side=face.n.clone().cross(axis),corners=face.corners;
   const groups=Array.from({length:frame.faces.length===4?3:1},()=>[]);
@@ -119,18 +69,11 @@ function numberSites(frame,face,axis,texture,pixels,R){
     const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
     const left=Math.min(...xs),right=Math.max(...xs),bottom=Math.min(...ys),top=Math.max(...ys);
     const center=face.center.clone().addScaledVector(axis,(left+right)/2).addScaledVector(side,(bottom+top)/2);
-    return {center,axis,side,u:(right-left)/2+.057*R,v:(top-bottom)/2+.057*R};
+    const inkRadius=Math.max(...points.map(([a,b])=>Math.hypot(a-(left+right)/2,b-(bottom+top)/2)))+.018*R;
+    const corner=face.corners.reduce((a,b)=>center.distanceToSquared(a)<center.distanceToSquared(b)?a:b);
+    const seat=groups.length===3?mix(face.center,corner,.51):face.center.clone();
+    return {center:seat,inkCenter:center,inkRadius,axis,side,small:groups.length===3};
   });
-}
-
-function shelter(p,sites,R){
-  let weight=0;
-  for(const site of sites){
-    const delta=p.clone().sub(site.center);
-    const distance=Math.max(Math.abs(delta.dot(site.axis))-site.u,Math.abs(delta.dot(site.side))-site.v);
-    weight=Math.max(weight,clamp(1-distance/(R*.23),0,1));
-  }
-  return weight;
 }
 
 export function weaveRoots(frame,mesh,atlas){
@@ -138,56 +81,38 @@ export function weaveRoots(frame,mesh,atlas){
   const image=atlas.image,pixels=image.getContext("2d").getImageData(0,0,image.width,image.height);
   for(const [i,f] of frame.faces.entries()){
     const {reach:R,axis,n}=faceSpace(f),seed=i*7.13+f.corners.length*.72;
-    const turn=(seed+random(i))*.37;
-    const first=axis.clone().applyAxisAngle(n,turn);
-    const second=first.clone().applyAxisAngle(n,1.20+.26*random(seed));
-    const marks=numberSites(frame,f,first,atlas,pixels,R);
-    const families=[family(f,first,[-.57,-.015,.54]),family(f,second,[-.60,.090,.63])];
-    const samples=[];
-    for(let g=0;g<2;g++){
-      const network=families[g],crossing=families[1-g];
-      for(let j=0;j<3;j++){
-        const [a,b]=network.chord(network.lanes[j]);
-        if(!a||!b)continue;
-        const k=seed+g*5.28+j*2.34,central=g===0&&j===1;
-        const baseWidth=R*(central?.335:(j===1?.204:.159))*(.93+.17*random(k));
-        const bend=t=>R*Math.sin(Math.PI*t)*(.13*Math.sin(t*5.7+k)+.095*Math.cos(2.7*t+k));
-        const onFace=t=>mix(a,b,t).addScaledVector(network.side,bend(t));
-        const path=t=>{
-          const p=onFace(t),fade=Math.sin(Math.PI*t)**.72;
-          const wave=Math.cos(Math.PI*crossing.phase(p))*(j%2?-1:1)*(g?-1:1);
-          return p.addScaledVector(n,R*(-.047+fade*(.128*wave+.036*Math.sin(6*t+k))-.24*shelter(p,marks,R)));
+    const marks=numberSites(frame,f,axis,atlas,pixels,R),pockets=[];
+    const corners=f.corners;
+    for(let j=0;j<corners.length;j++){
+      const a=corners[j],b=corners[(j+1)%corners.length],prev=corners[(j+corners.length-1)%corners.length];
+      const tangent=b.clone().sub(a).normalize(),length=a.distanceTo(b);
+      const key=[positionKey(a),positionKey(b)].sort().join(":");
+      if(!edges.has(key)){
+        edges.add(key);
+        const mid=mix(a,b,.5),up=mid.clone().normalize(),across=up.clone().cross(tangent).normalize();
+        const phase=mid.dot(new Vector3(4.1,3.5,-2.6)),width=Math.min(.048*length,.127*R);
+        const seam=t=>{
+          const swell=Math.sin(Math.PI*t);
+          return mix(a,b,t).addScaledVector(up,width*(-.36+.17*Math.cos(t*tau+phase)))
+            .addScaledVector(across,width*swell*.64*Math.sin(t*tau+phase));
         };
-        const width=t=>baseWidth*(.62+.48*Math.sin(Math.PI*t)**.64+.13*Math.sin(7*t+k));
-        loft(path,width,n,k,f,mesh,central?.48:.59);
-        for(let h=0;h<=24;h++){const t=h/24;samples.push({center:onFace(t),width:width(t),tangent:b.clone().sub(a).normalize()});}
-        if((g+j+i)%3===0){
-          // The cambium divides around a hollow knot and fuses back downstream.
-          const fork=t=>{
-            const v=.22+.60*t,w=width(v),bow=Math.sin(Math.PI*t);
-            return path(v).addScaledVector(network.side,(.38+1.04*bow)*w).addScaledVector(n,.14*w*bow);
-          };
-          const forkWidth=t=>baseWidth*(.12+.24*Math.sin(Math.PI*t));
-          loft(fork,forkWidth,n,k+11,f,mesh,.68,17);
-          for(let h=0;h<=12;h++){
-            const t=h/12,p=fork(t);p.addScaledVector(n,f.d-n.dot(p));
-            samples.push({center:p,width:forkWidth(t),tangent:b.clone().sub(a).normalize()});
-          }
-        }
+        loft(seam,t=>width*(.84+.15*Math.cos(2*tau*t+phase)+.32*Math.cos(Math.PI*t)**4),up,seed+j,null,mesh,.92,20);
+        // A secondary strand winds out of, and back into, the main bough.
+        const vine=t=>{
+          const angle=phase+tau*(t*1.23+.19*t*t),w=width*(.68+.15*Math.sin(Math.PI*t));
+          return seam(t).addScaledVector(up,w*Math.sin(angle)).addScaledVector(across,w*Math.cos(angle));
+        };
+        loft(vine,t=>width*(.22+.12*Math.sin(Math.PI*t)),up,seed+j+6.2,null,mesh,.90,19);
       }
+      // Each branch forks at a vertex to form an arched window into the face.
+      const k=seed+j*2.37,left=mix(a,prev,.32+.10*random(k)),right=mix(a,b,.31+.10*random(k+7));
+      const shoulder=mix(a,f.center,.42+.06*random(k+3));
+      const arch=t=>mix(mix(left,shoulder,t),mix(shoulder,right,t),t)
+        .addScaledVector(n,R*(-.074+.058*Math.sin(Math.PI*t)));
+      loft(arch,t=>R*(.032+.042*Math.cos(Math.PI*t)**2+.011*Math.sin(t*tau+k)),n,k,f,mesh,.83,15);
+      const root=arch(.48),p=mix(a,root,.70);
+      pockets.push({p,root:{center:root,tangent},clearance:.103*R});
     }
-    // Adjacent faces physically share a gnarled seam. Face roots sink into it.
-    for(let j=0;j<f.corners.length;j++){
-      const a=f.corners[j],b=f.corners[(j+1)%f.corners.length];
-      const id=[positionKey(a),positionKey(b)].sort().join(":");if(edges.has(id))continue;
-      edges.add(id);
-      const mid=mix(a,b,.5),up=mid.clone().normalize(),length=a.distanceTo(b);
-      const across=up.clone().cross(b.clone().sub(a)).normalize(),s=edges.size*.71;
-      const seam=t=>mix(a,b,t).addScaledVector(up,length*(-.028+.017*Math.sin(5*t+s)))
-        .addScaledVector(across,length*.024*Math.sin(t*Math.PI)*Math.sin(5*t+s));
-      loft(seam,t=>length*(.048+.014*Math.sin(6*t+s)+.015*Math.cos(Math.PI*t)**4),up,s,null,mesh,.86,18);
-    }
-    const pockets=rootPockets(f,R,samples,seed,marks);
     planted.push({f,R,pockets,marks,seed});
   }
   return planted;

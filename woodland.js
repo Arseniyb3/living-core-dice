@@ -7,14 +7,15 @@ const sample=(n,fn)=>Array.from({length:n+1},(_,i)=>fn(i/n));
 const noise=i=>{const x=Math.sin(72.19*i+3.6)*21936.127;return x-Math.floor(x);};
 const olive=[.082,.20,.043];
 let maps;
-export function oakMaps(){
+export function woodlandMaps(){
   if(!maps){
     const loader=new TextureLoader();
-    maps=Promise.all(["Diffuse","nor_gl","relief"].map(async name=>{
-      const texture=await loader.loadAsync(new URL("./assets/oak/"+name+".jpg",import.meta.url).href);
-      texture.wrapS=texture.wrapT=RepeatWrapping;
+    const files=["oak/Diffuse.jpg","oak/nor_gl.jpg","oak/relief.jpg","anemone/petal.png"];
+    maps=Promise.all(files.map(async (file,i)=>{
+      const texture=await loader.loadAsync(new URL("./assets/"+file,import.meta.url).href);
+      if(i<3)texture.wrapS=texture.wrapT=RepeatWrapping;
       texture.anisotropy=4;
-      if(name==="Diffuse")texture.colorSpace=SRGBColorSpace;
+      if(i===0)texture.colorSpace=SRGBColorSpace;
       return texture;
     })).catch(error=>{maps=null;throw error;});
   }
@@ -46,105 +47,68 @@ export function growWoodland(frame,{vertex,tube,stone,index},atlas) {
     };
     surface(rows,2,point,(t,v)=>col.map((k,i)=>k*(.68+.22*t+.20*(v<.6))+(i===1?.016:0)*t));
   }
-  function fern(start,tip,n,width,seed){
-    const [side]=axes(n,V().subVectors(tip,start).cross(n));
-    const stem=t=>between(start,tip,t).addScaledVector(side,width*.25*Math.sin(Math.PI*t+seed)*Math.sin(Math.PI*t))
-      .addScaledVector(n,width*.32*Math.sin(Math.PI*t));
-    tube(sample(15,stem),t=>width*(.049-.033*t),olive);
-    for(let j=0;j<8;j++){
-      const t=.10+j*.104;
-      const span=width*Math.pow(Math.sin(Math.PI*(.08+.88*t)),.8)*(1.-.36*t);
-      for(const s of [-1,1]){
-        const leafBase=stem(t+.019*(s+1));
-        const apex=stem(Math.min(.997,t+.13)).addScaledVector(side,s*span).addScaledVector(n,.07*span);
-        const across=V().subVectors(apex,leafBase).cross(n).normalize();
-        blade(leafBase,apex,across,n,span*.21,[.043+.04*t,.16+.13*t,.041+.028*t]);
-      }
-    }
+  function woodlandLeaf(base,tip,n,width,seed){
+    const dir=tip.clone().sub(base),across=dir.clone().cross(n).normalize();
+    const length=dir.length();
+    surface(10,6,(t,v)=>{
+      const k=2*v-1,belly=Math.sin(Math.PI*t),w=width*belly**.82*(.81+.33*t);
+      return between(base,tip,t).addScaledVector(across,k*w+.085*length*belly*Math.sin(seed))
+        .addScaledVector(n,length*(.12*belly+.09*t*t)+w*(.29*(1-Math.abs(k))-.11*k*k));
+    },(t,w)=>[.029+.042*t,.058+.082*t,.014+.026*t],(t,v)=>({leaf:true,u:t,v:2*v-1}));
   }
   function numberedBlossom(site,face,R,seed,stem){
-    const {axis:x,side:y,center,u,v}=site,n=face.n;
-    // Taller or wider seedheads follow the measured numeral, including "00".
-    // The bed is nearly flat so both characters remain legible in a grazing view.
-    const rx=u*1.34+.04*R,ry=v*1.34+.04*R,unit=Math.min(rx,ry);
-    const hub=center.clone().addScaledVector(n,.166*R);
-    const at=(a,rise,factor)=>hub.clone().addScaledVector(x,rx*factor*Math.cos(a))
-      .addScaledVector(y,ry*factor*Math.sin(a)).addScaledVector(n,rise);
-    const foot=stem??center.clone().addScaledVector(x,-rx).addScaledVector(n,-.09*R);
-    const calyx=hub.clone().addScaledVector(n,-.102*R);
-    const stalk=t=>between(foot,calyx,t).addScaledVector(n,-.045*R*Math.sin(Math.PI*t));
-    tube(sample(8,stalk),t=>R*(.029+.038*t*t),[.080,.143,.039],6);
-    const twist=noise(seed)*tau,palette=noise(seed+13);
-    const petals=6+Math.floor(noise(seed+1)*3);
+    const {axis:x,side:y,center}=site,n=face.n;
+    const size=(site.small?.50:1)*R,hub=center.clone().addScaledVector(n,(site.small?.10:.08)*R);
+    const core=size*(site.small?.335:.285);
+    const local=(a,r,h)=>hub.clone().addScaledVector(x,r*Math.cos(a)).addScaledVector(y,r*Math.sin(a)).addScaledVector(n,h);
+    const calyx=hub.clone().addScaledVector(n,-.105*size);
+    const foot=stem??center.clone().addScaledVector(x,-size*.65).addScaledVector(n,-.18*R);
+    const stalk=t=>between(foot,calyx,t).addScaledVector(n,-.09*size*Math.sin(Math.PI*t));
+    tube(sample(7,stalk),t=>size*(.023+.047*t*t),olive,6);
+    const twist=noise(seed)*tau;
+    // The face polygon bounds the petals even on a kite face or near a d4 tip.
+    const stops=face.corners.map((a,j)=>{
+      const b=face.corners[(j+1)%face.corners.length],inward=n.clone().cross(b.clone().sub(a)).normalize();
+      if(inward.dot(face.center.clone().sub(a))<0)inward.negate();
+      return {inward,d:inward.dot(center.clone().sub(a))};
+    });
+    function margin(dir){
+      return Math.min(...stops.map(({inward,d})=>inward.dot(dir)<-.001?d/-inward.dot(dir):Infinity));
+    }
+    const petals=6;
     for(let j=0;j<petals;j++){
-      const angle=twist+tau*j/petals+.035*Math.sin(j+seed);
-      const rad=x.clone().multiplyScalar(Math.cos(angle)).addScaledVector(y,Math.sin(angle));
-      const hinge=n.clone().cross(rad).normalize(),pivot=at(angle,-.019*R,.82);
-      const len=R*(.20+.096*noise(j+seed+3))+unit*.29;
-      const half=Math.min(.48*R,unit*.48+.078*R);
-      const base=palette<.38?[.32,.11,.18]:palette<.69?[.27,.185,.36]:[.40,.295,.19];
-      const edge=palette<.38?[.86,.43,.54]:palette<.69?[.66,.53,.78]:[.96,.79,.56];
-      surface(7,6,(t,w)=>{
-        const k=2*w-1,sine=Math.sin(Math.PI*t);
-        const width=half*Math.sin(Math.PI*(.10+.89*t))**.64;
-        return pivot.clone().addScaledVector(rad,len*(.97*t-.19*k*k*t*t))
-          .addScaledVector(hinge,k*width+.045*len*t*t*Math.sin(angle))
-          .addScaledVector(n,len*(.33*sine+.055*t-.15*t*t+.18*k*k*sine+.038*Math.cos(k*7+angle)*t*t));
-      },(t,w)=>{
-        const vein=(.5+.5*Math.cos((w-.5)*27+1.8*t))**9;
-        const blend=.17+.79*t+.045*Math.cos(w*7+angle)-.11*vein;
-        return base.map((c,k)=>c+(edge[k]-c)*blend);
-      },(t,w)=>({u:t,v:2*w-1,hinge,pivot,weight:t*t*(.89+.10*noise(j))}));
+      const angle=twist+tau*j/petals+.052*Math.sin(j*1.9+seed),upper=j%2;
+      const dir=x.clone().multiplyScalar(Math.cos(angle)).addScaledVector(y,Math.sin(angle));
+      const hinge=n.clone().cross(dir).normalize();
+      const start=core*.55,pivot=local(angle,start,(-.057+.024*upper)*size);
+      const extent=Math.min(size*(1.16+.10*noise(j+seed)),margin(dir)*.94);
+      const length=Math.max(.43*size,extent-start),half=length*(.49+.075*noise(seed+j+5));
+      const curl=noise(j+seed+1.9),shade=.94+.065*noise(seed+2*j);
+      surface(12,10,(t,w)=>{
+        const k=2*w-1,belly=Math.sin(Math.PI*t);
+        const spread=(.050+.94*Math.sin(Math.PI*(.025+.94*t))**.72)*(.68+.48*t);
+        const forward=length*(t-(.16+.035*curl)*k*k*t*t+.022*Math.cos(3*k+.4)*t**5);
+        const cross=-k*half*spread+length*(.068*Math.sin(angle+seed)*t*t-.055*t*belly);
+        const lift=length*((.114+.075*upper)*belly+.088*t*t+(.14+.038*curl)*k*k*belly
+          +.042*Math.sin(7*k+2.4*angle)*t**3+.060*k*t*t*(curl-.35));
+        return pivot.clone().addScaledVector(dir,forward).addScaledVector(hinge,cross).addScaledVector(n,lift);
+      },()=>[shade,upper,.4+.6*curl],(t,w)=>({u:t,v:2*w-1,hinge,pivot,weight:t*t*(.92+.075*curl)}));
     }
-    surface(6,32,(r,v)=>at(tau*v,(.065-.047*r*r)*R,r),
-      ()=>[.14,.038,.049],(r,v)=>({seedhead:true,face,u:r*Math.cos(tau*v),v:r*Math.sin(tau*v)}));
-    surface(2,32,(t,v)=>at(tau*v,(-.077+.095*t)*R,.87+.13*t),()=>[.18,.095,.045]);
-    for(let j=0;j<18;j++){
-      const a=tau*(j+.22*noise(j+seed))/18,root=at(a,.017*R,.92);
-      const top=at(a,.055*R+.035*R*noise(j+seed),.988);
-      tube([root,top],.008*R,[.43,.22,.039],3);stone(top,.018*R,[.70,.38,.091]);
-    }
-  }
-  function bluebells(start,n,along,r,seed){
-    const [u,v]=axes(n,along);
-    const arch=t=>start.clone().addScaledVector(u,r*(.2*t+1.72*t*t))
-      .addScaledVector(v,r*.18*Math.sin(3*t+seed)*t).addScaledVector(n,r*(1.87*t-1.3*t*t));
-    tube(sample(13,arch),t=>r*(.060-.031*t),olive);
-    for(let j=0;j<4;j++){
-      const t=.34+j*.19,s=j%2?1:-1,w=r*(.36+.075*j);
-      const attach=arch(t),axis=n.clone().multiplyScalar(-.52).addScaledVector(v,s*.63).addScaledVector(u,.44).normalize();
-      const top=attach.clone().addScaledVector(v,s*.26*r).addScaledVector(n,.05*r);
-      tube([attach,top],.030*r,olive,4);
-      const [a,b]=axes(axis,u);
-      surface(8,24,(length,turn)=>{
-        const angle=turn*tau,lip=.5+.5*Math.cos(5*angle);
-        const width=w*(.12+.63*Math.sin(2.0*length)+.31*length**4+.18*lip*length**5);
-        return top.clone().addScaledVector(axis,w*(1.55*length+.24*lip*length**5))
-          .addScaledVector(a,width*Math.cos(angle)).addScaledVector(b,width*Math.sin(angle));
-      },(length,turn)=>{
-        const stripe=.5+.5*Math.cos(5*tau*turn);
-        return [.16+.28*length+.10*stripe,.065+.13*length+.018*stripe,.28+.35*length+.09*stripe];
+    // Reproject the original DSN numeral into the little receptacle. Its glyph
+    // and reading direction still follow the native die (including d4 and 00).
+    surface(5,32,(t,w)=>local(tau*w,core*t,(.042+.060*(1-t*t))*size),
+      ()=>[.49,.23,.047],(t,w)=>{
+        const a=tau*w,ink=t*site.inkRadius/.81;
+        return {seedhead:true,face,u:t*Math.cos(a),v:t*Math.sin(a),markPoint:site.inkCenter.clone()
+          .addScaledVector(x,ink*Math.cos(a)).addScaledVector(y,ink*Math.sin(a))};
       });
-      const throat=top.clone().addScaledVector(axis,1.26*w);
-      tube([top,throat],.039*r,[.81,.50,.09],4);stone(throat,.085*r,[.92,.61,.15]);
-    }
-  }
-  function toadstool(root,n,forward,r,seed){
-    const [u,v]=axes(n,forward);
-    const joint=root.clone().addScaledVector(n,1.2*r).addScaledVector(u,.18*r);
-    const stem=t=>between(root,joint,t).addScaledVector(u,.14*r*Math.sin(Math.PI*t));
-    tube(sample(8,stem),t=>r*(.13+.065*(1.-t)**3),[.64,.52,.32],8);
-    const cap=(t,turn)=>{
-      const a=tau*turn,w=r*t*(1.+.035*Math.cos(5*a+seed));
-      return joint.clone().addScaledVector(u,w*Math.cos(a)).addScaledVector(v,w*Math.sin(a))
-        .addScaledVector(n,r*(.51-.58*t*t+.055*t*t*Math.cos(3*a+seed)));
-    };
-    surface(8,22,cap,(t,turn)=>[.48+.18*(1.-t),.045+.053*t+.012*Math.sin(turn*tau*3),.020+.025*t]);
-    surface(3,28,(t,turn)=>between(joint,cap(1,turn),t).addScaledVector(n,-.085*r*Math.sin(Math.PI*t)),
-      (_,turn)=>Math.round(28*turn)%2?[.56,.44,.27]:[.29,.19,.10]);
-    for(let i=0;i<13;i++){
-      const t=.12+.75*Math.sqrt((i+.3)/13),a=noise(seed)*.2+i*.381966;
-      stone(cap(t,a).addScaledVector(n,.008*r),(.033+.022*noise(i+seed))*r,[.80,.67,.40]);
+    surface(2,28,(t,w)=>local(tau*w,core*(.86+.14*t),(-.051+.093*t)*size),()=>[.39,.20,.047]);
+    const stamens=site.small?15:24;
+    for(let j=0;j<stamens;j++){
+      const a=tau*(j+.21*noise(j+seed))/stamens,fan=core*(1.04+.27*noise(j+seed+2));
+      const top=local(a,fan,(.087+.053*noise(j+seed))*size),root=local(a-.08,.91*core,.039*size);
+      tube([root,top],.008*size,[.52,.28,.064],4);
+      stone(top,(.021+.006*noise(j))*size,[.86,.46,.082]);
     }
   }
   function mossPocket(p,n,along,r,seed){
@@ -186,18 +150,33 @@ export function growWoodland(frame,{vertex,tube,stone,index},atlas) {
   }
   const planting=weaveRoots(frame,{vertex,index},atlas);
   for(const [i,{f,R,pockets,marks,seed}] of planting.entries()){
+    // A folded whorl of bracts sits deep inside the branchwork. It gives the
+    // cracks a green interior and screens the numerals on the far side.
+    for(let j=0;j<f.corners.length;j++){
+      const a=f.corners[j],b=f.corners[(j+1)%f.corners.length];
+      surface(7,8,(t,w)=>{
+        const k=2*w-1,mid=1-Math.abs(k);
+        return between(f.center,between(a,b,w),t).addScaledVector(f.n,
+          R*(-.38+.23*t+.055*Math.sin(4*t+j)*t+.090*mid*Math.sin(Math.PI*t)));
+      },(t,w)=>[.017+.018*t,.033+.049*t,.009+.014*t],(t,w)=>({leaf:true,u:t,v:2*w-1}));
+    }
     for(const [j,{p,root,clearance}] of pockets.entries()){
-      const side=root.tangent,n=f.n,across=n.clone().cross(side).normalize();
+      const side=root.tangent,n=f.n;
       const size=Math.min(.32*R,clearance+.095*R);
       // The cushion touches the root wall and is recessed into the open slot.
       const foot=between(p,root.center,.18).addScaledVector(n,-.105*R);
-      mossPocket(foot,n,side,size,seed+4*j);
-      if(j!==0)continue;
-      const start=foot.clone().addScaledVector(n,size*.30);
-      const tip=start.clone().addScaledVector(side,.22*R).addScaledVector(n,.095*R);
-      if(i%4===0)fern(start,tip,n,.105*R,seed);
-      if(i%5===0)bluebells(start,n,side,.085*R,seed);
-      else if(i%5===2)toadstool(start,n,side,.064*R,seed);
+      mossPocket(foot,n,side,size*.88,seed+4*j);
+      const inward=f.center.clone().sub(foot);
+      inward.addScaledVector(n,-inward.dot(n)).normalize();
+      const lateral=inward.clone().cross(n);
+      // Each pair sprouts behind the bloom, with its tips emerging between
+      // the corolla and a fork in the wooden frame.
+      const sprig=foot.clone().addScaledVector(inward,.61*R).addScaledVector(n,-.060*R);
+      for(const sign of [-1,1]){
+        const tip=foot.clone().addScaledVector(lateral,sign*.28*R).addScaledVector(inward,.04*R)
+          .addScaledVector(n,.13*R);
+        woodlandLeaf(sprig,tip,n,R*(sign===1?.154:.128),seed+j*2+sign);
+      }
     }
     for(const [j,mark] of marks.entries()){
       const pocket=pockets[j%Math.max(1,pockets.length)];
