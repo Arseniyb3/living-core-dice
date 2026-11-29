@@ -1,40 +1,37 @@
 # Living Core Dice
 
-Шесть анимированных наборов для Foundry VTT 14 и Dice So Nice. Каждый включает d4, d6, d8, d10, d12, d20 и процентный d100. Названия отображаются на русском или английском в зависимости от языка Foundry.
+![Six Living Core dice sets rolling across a stone battle map in Foundry VTT](media/tabletop-roll.gif)
 
-| Набор | Что видно при броске |
-| --- | --- |
-| Око Бездны · Abyssal Eye | Глаз плавает в прозрачной жидкости. Через соседние грани зрачок виден под разными углами. После остановки глаз по инерции возвращает взгляд к игроку. |
-| Живой фосфор · Living Phosphor | Вся форма заполнена прозрачной бирюзовой жидкостью. Перламутровые струи и взвесь продолжают двигаться по инерции. Сквозь жидкость видна искажённая карта. |
-| Угольный латник · Cinderplate | Кромки чернёных лат раскаляются в месте соприкосновения и постепенно остывают. Цифры вырублены прямыми насечками. Жар затухает к центру каждой пластины. |
-| Шёлковый кокон · Silkbound Cocoon | Под плотным плетением лежит непрозрачный выводок. Тонкие и толстые нити по-разному огибают рёбра: одни натянуты, другие провисают и местами раздваиваются. На углах остаются небольшие кисточки шёлка. По впадинам и рёбрам ползут сотни микропаучков, а поверх них шагает полосатый паук-волк с ворсистым брюшком. При отскоке нити пружинят и часть выводка выбегает на стол. |
-| Двор пыльцы · Court of Pollen | Корни раздваиваются, обвивают друг друга и вновь срастаются. На развилках растёт перистый мох. Каркас полый, листья держатся у рёбер, а сквозь отверстия между цветами видна игровая карта. У лесных анемон медовое основание, светлые жилки и розовая кромка. На золотистой сердцевине видна тёмная цифра. При броске лепестки пружинят, а после отскока оседает пыльца. |
-| Костяной реликварий · Bone Reliquary | Анатомический череп с приоткрытой челюстью отлит в прозрачной смоле. Вишнёвые слои проходят сквозь отливку и по-разному окрашивают кость в зависимости от глубины. На гранях вырезаны бордовые цифры. |
+Six free animated dice sets for Foundry VTT and Dice So Nice. Each set includes a d4, d6, d8, d10, d12, d20 and percentile d100. The numbers are engraved to suit the material, from chisel marks in steel to tiny numerals in the heart of a flower.
 
-![Двор пыльцы и Шёлковый кокон в Dice So Nice](https://github.com/Arseniyb3/living-core-dice/releases/download/v1.12.0/garden-and-brood.jpg)
+- **Abyssal Eye** holds a floating monster eye. Its pupil bends across the facets as the die tumbles, then drifts back to look at you.
+- **Living Phosphor** is a die made of translucent turquoise liquid. Pearly currents keep swirling for a moment after it lands.
+- **Cinderplate** has blackened steel plates and chisel-cut numbers. The edges that strike the table glow orange, then cool.
+- **Silkbound Cocoon** carries a roaming wolf spider over a web full of spiderlings. A hard landing shakes the threads and sends some of the brood skittering across the table.
+- **Court of Pollen** is a hollow tangle of roots, moss and anemones. Each flower carries a number at its center. The petals flex on impact and a little pollen drifts down.
+- **Bone Reliquary** holds a skull in clear resin. Deep red layers tint the bone as the die turns.
 
-[Паук на каркасе](https://github.com/Arseniyb3/living-core-dice/releases/download/v1.12.0/patrol.webp) · [Бросок двух наборов](https://github.com/Arseniyb3/living-core-dice/releases/download/v1.12.0/throw.webp) · [Ветви и цветущий d20 в Blender](https://github.com/Arseniyb3/living-core-dice/releases/download/v1.12.0/grove.blend) · [Паук-волк в Blender](https://github.com/Arseniyb3/living-core-dice/releases/download/v1.12.0/wolf.blend)
+## Installation
 
-В Dice So Nice 6.2.9 один цветовой проход для d20 занимает 21 872 треугольников у Двора пыльцы и 26 424 у Кокона. Счётчик включает экземпляры выводка и геометрию эффектов. Рельеф мелких паучков запечён с модели крупного в карты цвета, высоты и нормалей.
+1. Install **Dice So Nice** (6.2.9 or later).
+2. From the Foundry setup screen, open **Add-on Modules → Install Module**. Paste the following address into **Manifest URL** and click **Install**.
 
-## Установка
+   ```text
+   https://github.com/Arseniyb3/living-core-dice/releases/latest/download/module.json
+   ```
 
-1. Установите Dice So Nice версии 6.2.9 или новее.
-2. На стартовом экране Foundry откройте **Add-on Modules → Install Module**. Вставьте адрес ниже в поле **Manifest URL** и нажмите **Install**.
-3. В игровом мире включите оба модуля в **Manage Modules**. Откройте настройки внешнего вида Dice So Nice и выберите набор в поле **Dice System**.
+3. Open your world and enable both modules in **Manage Modules**. In the Dice So Nice appearance settings, pick a set under **Dice System**.
 
-```text
-https://github.com/Arseniyb3/living-core-dice/releases/latest/download/module.json
-```
+Tested with Foundry VTT 14.363 and Dice So Nice 6.2.9. Set names are available in English and Russian. Roll in a scene to see the map refracted through the transparent dice.
 
-Проверено на Foundry VTT 14.363 и Dice So Nice 6.2.9. Для преломления фона модуль использует изображение активной карты на клиенте игрока. В окне настройки дайсов видны оптические эффекты внутри самого дайса.
+Have an idea for another set or spotted a bug? [Open an issue](https://github.com/Arseniyb3/living-core-dice/issues).
 
-## Гравировка
+## Models and materials
 
-У латника каждый штрих нарисован отдельно. Для других наборов использованы числовые знаки с засечками, каплями и нитевидными росчерками. Для цветочных серединок взято прямое начертание Alegreya. Основой послужили [Cinzel](https://github.com/google/fonts/tree/main/ofl/cinzel), [Fraunces](https://github.com/google/fonts/tree/main/ofl/fraunces), [Alegreya](https://github.com/google/fonts/tree/main/ofl/alegreya) и [Grenze](https://github.com/google/fonts/tree/main/ofl/grenze).
+The bark and petal shaders follow the grain of each branch and the veins of each flower. The wolf spider's leg markings follow its joints as it walks. Its long guard hairs are modeled individually. The smaller spiders use color, height and normal maps baked from the same sculpt. A d20 uses 21,872 triangles per color pass for Court of Pollen and 26,424 for Silkbound Cocoon, including the instanced brood and effects.
 
-Анатомическая форма реликвария основана на КТ-моделях BoneHub. [Источники, авторы и лицензия CC BY 4.0](assets/skull/CREDITS.md)
+[Flowering d20 in Blender](https://github.com/Arseniyb3/living-core-dice/releases/download/v1.12.0/grove.blend) · [Wolf spider in Blender](https://github.com/Arseniyb3/living-core-dice/releases/download/v1.12.0/wolf.blend) · [Spider close-up](https://github.com/Arseniyb3/living-core-dice/releases/download/v1.12.0/patrol.webp)
 
-У Двора пыльцы цвет и рельеф коры и лепестков вычисляются в шейдере. Продольные бороздки следуют направлению ветви, а жилки расходятся от основания каждого лепестка. Материалы можно посмотреть в [исходном шейдере](woodland-material.js) и в сцене Blender из релиза.
+Cinderplate's numbers are drawn as individual cuts. The other sets use letterforms from [Cinzel](https://github.com/google/fonts/tree/main/ofl/cinzel), [Fraunces](https://github.com/google/fonts/tree/main/ofl/fraunces), [Alegreya](https://github.com/google/fonts/tree/main/ofl/alegreya) and [Grenze](https://github.com/google/fonts/tree/main/ofl/grenze).
 
-У паука-волка тёмные кольца и тонкий подшёрсток следуют вдоль каждой лапы. Рисунок вычисляется в координатах лапы, длинные щетинки смоделированы отдельно. Окрас брюшка и побеги мха нарисованы [генератором шерсти](tools/sculpt/coat.py) и [генератором мха](tools/sculpt/botanical.py).
+The Bone Reliquary skull is adapted from BoneHub anatomical scans. [Sources, attribution and CC BY 4.0 license](assets/skull/CREDITS.md)
